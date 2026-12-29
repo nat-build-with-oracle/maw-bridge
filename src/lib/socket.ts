@@ -57,6 +57,7 @@ export class FleetSocket {
   private previewTargets: string[] = [];
   private selected = "";
   private room = 30;
+  private subscribed: string | null = null;
   /** Presses the server has not answered yet. It answers them in order. */
   private pending: { settle: (reason?: string) => void }[] = [];
 
@@ -77,6 +78,7 @@ export class FleetSocket {
 
     socket.onopen = () => {
       this.attempt = 0;
+      this.subscribed = null;
       this.events.onState("open");
       // Re-assert what we were watching; a reconnect must not silently
       // downgrade the board to a roster with no live output.
@@ -105,6 +107,7 @@ export class FleetSocket {
           if (typeof message.error !== "string") return;
           if (message.error === "too_many_previews" && this.room > 16) {
             this.room = 16;
+            this.subscribed = null;
             this.subscribePreviews(this.previewTargets);
             return;
           }
@@ -146,7 +149,12 @@ export class FleetSocket {
   /** 15-line previews. A newer server takes 30 rows, an older one 16 and says so. */
   subscribePreviews(targets: string[]): void {
     this.previewTargets = targets;
-    this.send({ type: "subscribe-previews", targets: targets.slice(0, this.room) });
+    const now = targets.slice(0, this.room);
+    // The same people in another order are no news, and asking again costs a read of each.
+    const key = [...now].sort().join("\0");
+    if (key === this.subscribed) return;
+    this.subscribed = key;
+    this.send({ type: "subscribe-previews", targets: now });
   }
 
   /**

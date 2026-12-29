@@ -29,7 +29,8 @@ export function Answers({ agent, ask, read, busy, onAnswer }: {
       {agent.readOnly ? `Answer it on ${agent.host ?? "its own computer"}.`
         : !read ? "Reading its question…"
           : ask?.boxes ? "Several answers to tick. Answer it in its own window."
-            : "Answer it in its own window."}
+            : !canPress(agent) ? `Answer it in its own window: digits were only tried with Claude Code, not with ${agent.agent}.`
+              : "Answer it in its own window."}
     </span>
   );
 }

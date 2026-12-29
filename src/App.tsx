@@ -208,25 +208,25 @@ export default function App() {
 
   // ── What is streamed ──────────────────────────────────────────────────
 
-  // The server sends few previews at a time. Who waits or works comes first,
-  // then whoever has changed and was not looked at yet, then the rest in sight.
+  // The server sends few previews at a time. In sight, whoever has changed and
+  // was not looked at yet comes first, so that no row stays empty; then who
+  // waits or works; then the rest.
   const wanted = useMemo(() => {
     const seen = new Set(visible);
     const rank = ({ agent }: { agent: Agent }) => {
       const here = seen.has(agent.target), fresh = looked[agent.target] !== agent.status;
       const busyNow = agent.status === "blocked" || agent.status === "working";
-      return here && busyNow ? 0 : here && fresh ? 1 : agent.status === "blocked" ? 2
+      return here && fresh ? 0 : here && busyNow ? 1 : agent.status === "blocked" ? 2
         : fresh && (busyNow || agent.status === "done") ? 3 : here ? 4 : 9;
     };
     return people.filter(person => person.agent.agent && !person.agent.readOnly)
       .map(person => ({ target: person.agent.target, rank: rank(person) }))
       .filter(item => item.rank < 9).sort((a, b) => a.rank - b.rank).slice(0, 30).map(item => item.target);
   }, [people, visible, looked]);
-  const wantedKey = [...wanted].sort().join("\0");
+  const wantedKey = wanted.join("\0");
 
   useEffect(() => {
     if (streaming === "open") socketRef.current?.subscribePreviews(wanted);
-    // eslint-disable-next-line -- the same people in another order are no news
   }, [wantedKey, streaming]);
 
   // A question may be drawn a moment after the agent stops, so a look lasts a while.

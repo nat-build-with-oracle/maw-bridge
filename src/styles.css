@@ -798,5 +798,5 @@ code {
   .pane-cell { display: none; }
   .row[data-status="blocked"] .cell-line { padding: 0.2rem 0 0.35rem; }
   .answers { padding: 0.1rem 0 0.35rem; }
-  .row .answers button { width: 100%; }
+  .row .answers button { flex: 1 1 auto; }
 }

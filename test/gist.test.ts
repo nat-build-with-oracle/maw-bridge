@@ -28,7 +28,7 @@ describe("a question", () => {
     expect(pressable(readAsk(cover)!).map(o => o.words)).toEqual(["The blue one", "The orange one", "The one with the cat"]);
   });
   test("about a command shows the command", () => {
-    expect(gist(command("mkdir made-up-folder")).line).toContain("mkdir made-up-folder");
+    expect(gist(command("mkdir made-up-folder")).line).toBe("Bash command · mkdir made-up-folder · mkdir made-up-folder · Do you want to proceed?");
   });
   test("about another command is another question", () => {
     expect(sameAsk(readAsk(command("ls")), readAsk(command("ls")))).toBe(true);

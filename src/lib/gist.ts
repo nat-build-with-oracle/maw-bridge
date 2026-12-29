@@ -68,7 +68,9 @@ export function readAsk(text: string): Ask | undefined {
   while (whole && end >= 0 && !lines[end].trim()) end--;
   let start = end;
   while (whole && start > 0 && lines[start - 1].trim() && !RULE.test(lines[start - 1]) && !DASHES.test(lines[start - 1])) start--;
-  const plain = (part: string[]) => part.map(line => line.trim()).filter(line => line && !DASHES.test(line)).join(" ");
+  // paragraphs stay apart: "Bash command · Make a folder · mkdir made-up-folder"
+  const plain = (part: string[]) => part.map(line => (DASHES.test(line) ? "" : line.trim())).join("\n")
+    .split(/\n{2,}/).map(words => words.replace(/\n/g, " ").trim()).filter(Boolean).join(" · ");
   const question = whole && end >= 0 && !RULE.test(lines[end]) ? plain(lines.slice(start, end + 1)) : "";
   const top = lines.slice(0, Math.max(start, 0)).findLastIndex(line => RULE.test(line));
   return { question, about: top >= 0 ? plain(lines.slice(top + 1, start)) : "", options, boxes, whole };
