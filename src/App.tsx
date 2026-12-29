@@ -228,7 +228,7 @@ export default function App() {
       {link === "down" && (
         <p className="alarm">
           No answer from {origin ?? "this origin"}. Start it with
-          {" "}<code>maw herdr serve --token-file ~/.maw-herdr-token --listen 127.0.0.1:3457</code>
+          {" "}<code>maw herdr serve --token-file ~/.maw-herdr-token --listen 127.0.0.1:3456</code>
           {" "}then press <kbd>h</kbd> to point the board at it.
         </p>
       )}
@@ -297,7 +297,7 @@ export default function App() {
               }}>
                 <h2>Backend</h2>
                 <p>Where <code>maw herdr serve</code> is listening. Blank goes back to this page's own origin.</p>
-                <input name="host" defaultValue={origin ?? ""} placeholder="http://127.0.0.1:3457"
+                <input name="host" defaultValue={origin ?? ""} placeholder="http://127.0.0.1:3456"
                   spellCheck={false} autoComplete="off" autoFocus aria-label="Backend origin" />
                 <button type="submit">Point the board</button>
               </form>
@@ -358,8 +358,8 @@ export default function App() {
                 </dl>
                 <p>
                   Point the board at a fleet from a link with
-                  {" "}<code>?host=http://white.local:3457</code>. It is remembered, then
-                  dropped from the address bar.
+                  {" "}<code>?host=http://localhost:3456</code>. The page asks before it
+                  goes there, and the key goes only where it was typed for.
                 </p>
               </div>
             )}

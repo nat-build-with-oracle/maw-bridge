@@ -10,12 +10,12 @@ of that pane's terminal on the left of every row.
 ![board](docs/board.png)
 
 ```
-bridge.buildwithoracle.com/?host=http://127.0.0.1:3457
+bridge.buildwithoracle.com
 ```
 
 ## Pointing it at a fleet
 
-`?host=` is read once, remembered, and stripped from the address bar, so a
+A link may name another server with `?host=`: the page asks first, and the key goes only to the server it was typed for. It is then stripped from the address bar, so a
 reload is not a re-configuration. Press <kbd>h</kbd> to change it later, or
 leave it unset to read whatever origin served the page.
 
@@ -33,7 +33,7 @@ maw herdr serve --insecure-no-token --listen 127.0.0.1:3488 --demo-minutes 60 \
 maw herdr serve --insecure-no-token --listen 127.0.0.1:3488 --demo-minutes 60
 
 # full operator access
-maw herdr serve --token-file ~/.maw-herdr-token --listen 127.0.0.1:3457
+maw herdr serve --token-file ~/.maw-herdr-token --listen 127.0.0.1:3456
 ```
 
 Loopback pages and `god.buildwithoracle.com` are allowed without asking. Any
