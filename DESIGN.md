@@ -35,27 +35,35 @@ red outright.
   the drums must be fixed-width to flip in place.
 - Tabular numerals on all counts.
 
-## The pane cell
-A square window cut into the flap: inset, unlit, with the board's own seam
-behind it. Inside, the pane's last 24 lines are laid out at true terminal
-metrics (80 columns, 9px) and the whole block is scaled to the square with a
-bottom-left origin, so the newest line sits against the edge the way it does in
-a real terminal. Only the shape survives at that size, which is the point.
+## The row
+44px, one line: miniature, name, what it does, since when, state. Whoever waits
+gets the question in full and a second line with the answers. A long name breaks
+after a dash and never disappears. The folder leads; its own name, the team (when
+there is more than one) and the computer stand small below it.
+
+The miniature is 36px. Inside, the pane's last 24 lines are laid out at true
+terminal metrics (80 columns, 9px) and scaled down with a bottom-left origin, so
+the newest line sits against the edge the way it does in a real terminal.
 
 ## Motion
-One authored moment: the flap. Each drum steps at 42ms through
+Two authored moments. A row whose place changes travels there in 420ms while the
+others make room. And the flap. Each drum steps at 42ms through
 ` A-Z 0-9 -·:/`, so columns settle left to right because earlier drums have
-less distance to cover. A settling drum picks up a leading-edge highlight.
+less distance to cover. A glyph that is on no drum, such as a Thai letter with
+its tone mark, lands whole after four steps. A settling drum picks up a leading-edge highlight.
 `prefers-reduced-motion` sets the value directly with no travel.
 
 Nothing else animates except the connection lamp while connecting.
 
 ## Layout
 - Single column, max 1180px, 44px rows.
-- Columns: Folder, Engine, Window, Status. Folder leads; status is right-aligned.
-- Under 860px the row folds to two areas, folder over engine, status kept.
-- Sort is blocked, working, idle, done, then folder name. The board orders
-  itself by what needs attention.
+- Under 560px the row folds: name, time and state, then the line, then the
+  answers one below the other.
+- Sort is waiting, working, done, idle; within each the newest change first,
+  then the name. Shells are folded into one line at the end.
+- With a finger (`pointer: coarse`) every target is at least 44px. Nothing needs
+  a hover.
+- No news: the board turns grey and says since when.
 
 ## Browser surfaces
 Selection, caret, focus ring, and scrollbar are all themed from the palette.

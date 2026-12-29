@@ -88,7 +88,7 @@ export function Board({ rows, previews, at, busy, onSelect, onOpen, onAnswer, on
               <FlapText value={STATUS_LABEL[agent.status]} />
             </span>
             {agent.status === "blocked" && (
-              <Answers agent={agent} ask={gist.ask} busy={busy[agent.target]} onAnswer={digit => onAnswer(agent, digit)} />
+              <Answers agent={agent} ask={gist.ask} read={previews[agent.target] !== undefined} busy={busy[agent.target]} onAnswer={digit => onAnswer(agent, digit)} />
             )}
           </li>
         );

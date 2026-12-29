@@ -2,9 +2,11 @@ import type { Agent } from "../lib/api";
 import { pressable, type Ask } from "../lib/gist";
 
 /** A question's answers as buttons, or the reason why one press cannot answer it. */
-export function Answers({ agent, ask, busy, onAnswer }: {
+export function Answers({ agent, ask, read, busy, onAnswer }: {
   agent: Agent;
   ask: Ask | undefined;
+  /** Whether its screen has been read at all yet. */
+  read: boolean;
   /** The digit that is on its way. */
   busy: string | undefined;
   onAnswer: (digit: string) => void;
@@ -25,8 +27,9 @@ export function Answers({ agent, ask, busy, onAnswer }: {
   return (
     <span className="answers answers-none">
       {agent.readOnly ? `Answer it on ${agent.host ?? "its own computer"}.`
-        : ask?.boxes ? "Several answers to tick. Answer it in its own window."
-          : "Answer it in its own window."}
+        : !read ? "Reading its question…"
+          : ask?.boxes ? "Several answers to tick. Answer it in its own window."
+            : "Answer it in its own window."}
     </span>
   );
 }

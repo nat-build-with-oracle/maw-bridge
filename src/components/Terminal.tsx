@@ -78,7 +78,7 @@ export function Terminal({ agent, content, ask, busy, hasKey, onClose, onSend, o
           </div>
         ) : waits ? (
           <div className="terminal-compose">
-            <Answers agent={agent} ask={ask} busy={busy} onAnswer={onAnswer} />
+            <Answers agent={agent} ask={ask} read={content !== null} busy={busy} onAnswer={onAnswer} />
           </div>
         ) : (
           <form

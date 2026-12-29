@@ -254,7 +254,6 @@ code {
   place-items: center;
   padding: 1.5rem;
   background: #060404cc;
-  backdrop-filter: blur(3px);
   z-index: 50;
 }
 
@@ -388,7 +387,6 @@ code {
   place-items: center;
   padding: 2rem 1.5rem;
   background: #060404d9;
-  backdrop-filter: blur(4px);
   z-index: 40;
 }
 

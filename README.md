@@ -3,9 +3,10 @@
 [![Open Bridge](https://img.shields.io/badge/Open_Bridge-ffb224?style=for-the-badge&logoColor=black)](https://bridge.buildwithoracle.com)
 [![Build your own](https://img.shields.io/badge/Build_your_own-2ea44f?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Soul-Brews-Studio/maw-ui-template/generate)
 
-A departure board for a fleet of agents. It reads `maw herdr serve` and shows
-every pane as a row that flips when its status changes — with a live miniature
-of that pane's terminal on the left of every row.
+A departure board for a fleet of agents. It reads `maw herdr serve` and gives
+every agent one line: who it is, what it does, since when, and its state, which
+flips when it changes. Whoever waits for you stands on top, with the question
+and its answers as buttons.
 
 ![board](docs/board.png)
 
@@ -19,8 +20,19 @@ A link may name another server with `?host=`: the page asks first, and the key g
 reload is not a re-configuration. Press <kbd>h</kbd> to change it later, or
 leave it unset to read whatever origin served the page.
 
-Reads need nothing. `wake` and `send` need the operator token, which you paste
-with <kbd>t</kbd> and which never leaves your browser.
+The key is what stands in the token file of the server. You type it once, with
+<kbd>t</kbd>; it stays in your browser and goes only to that server. A server
+started with `--insecure-no-token` lets you look without it, but not type.
+
+### Safari and the iPad
+
+Safari, and every browser on an iPad, does not let an https page call
+`http://localhost`; and on an iPad `localhost` would be the iPad. Chrome on the
+Mac where the agents live works. Everywhere else the server needs an https
+address of its own on your tailnet, such as
+`https://your-mac.your-tailnet.ts.net`, which `tailscale serve` gives it, and it
+has to let that name in (Soul-Brews-Studio/maw-herdr-plugin#151). Enter that
+address with <kbd>h</kbd>.
 
 ```bash
 # read-only, self-expiring, no token
@@ -42,38 +54,52 @@ read every pane the server can see. Requests appear in the server's output as
 they happen, so a page that stays offline tells you whether it was refused or
 never arrived at all.
 
-## The pane cell
+## The line
 
-Every row carries a square miniature of the real terminal, streaming. It is laid
-out at true terminal width and then scaled down, so the words are not readable
-and are not meant to be: what carries is the *shape* of the output, which is how
-you tell a pane that is building from one that is waiting.
+What an agent does, and since when, is read out of the 15 terminal lines the
+server streams anyway (`src/lib/gist.ts`). A question is recognised on the
+screen too, because herdr calls some of them "done".
 
-Click it, or press <kbd>⏎</kbd> on the row, for the full pane at full size, still
-streaming, with a line to type back into it.
+The small square on the left is the real terminal, scaled down. The words are
+not readable and are not meant to be: what carries is the *shape* of the output.
+Click the row, or press <kbd>⏎</kbd>, for the full terminal, still streaming,
+with a line to type back into it.
+
+## Answering
+
+For a question of Claude Code the numbered answers are buttons on the row, and
+<kbd>1</kbd> to <kbd>9</kbd> press them for the agent under the cursor. The digit
+goes over the open socket as one key without Enter, which is how Claude Code
+takes it (tried with 2.1.358).
+
+Before it goes, Bridge reads the screen once more, and sends nothing when the
+question has changed: a digit that arrives late would land in the input box, or
+answer the next question. Questions with boxes to tick, answers in your own
+words and other engines are shown, but answered in their own window.
+
+The cursor belongs to an agent, not to a row. It stays with that agent when the
+order changes, and a message goes to whom its sheet was opened for.
 
 ## Streaming
 
-The board holds one WebSocket to the backend, the same one god uses. The roster
-arrives on connect, every visible row gets a live 15-line preview, and whichever
-pane is open streams 80 lines. If the socket cannot open — an old backend, a
-closed demo window — it falls back to polling and says `polling` in the header
-rather than pretending.
-
-With an operator token it authenticates with a single-use ticket. Without one it
-opens the socket unauthenticated, which a tokenless demo server accepts read-only.
+One WebSocket. Rows in sight, and whoever changed and was not looked at yet, get
+a 15-line preview: up to 30 at a time, or 16 when the server is an older one. The
+open terminal streams 80 lines. If the socket cannot open, Bridge polls and says
+so. Ten seconds after the page is hidden it closes the socket and only asks every
+15 seconds who waits; the number stands in the title of the tab.
 
 ## Keys
 
 | Key | Does |
 |---|---|
-| <kbd>/</kbd> | Filter by folder, session, or engine |
+| <kbd>⌘K</kbd> <kbd>/</kbd> | Find by name, team, state, folder or computer; several words, any order; <kbd>⏎</kbd> opens |
 | <kbd>j</kbd> <kbd>k</kbd> | Move the cursor |
 | <kbd>g</kbd> <kbd>G</kbd> | First and last row |
+| <kbd>1</kbd> … <kbd>9</kbd> | Answer the one under the cursor |
 | <kbd>⏎</kbd> | Open the full terminal |
-| <kbd>w</kbd> | Wake the selected agent |
-| <kbd>s</kbd> | Send it a message |
-| <kbd>h</kbd> <kbd>t</kbd> | Backend, token |
+| <kbd>s</kbd> | Write to it; <kbd>⌘⏎</kbd> sends |
+| <kbd>w</kbd> | Wake it |
+| <kbd>h</kbd> <kbd>t</kbd> | Server, key |
 | <kbd>?</kbd> | Key map |
 
 ## Why it is not god
@@ -96,6 +122,7 @@ address the agent.
 ```bash
 bun install
 bun run dev
+bun test
 bun run build
 bun run deploy   # Cloudflare Workers, static assets only
 ```
