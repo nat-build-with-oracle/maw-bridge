@@ -27,8 +27,7 @@
   --done: #7fb069;
   --unknown: #6f6557;
 
-  --row: 7rem;
-  --gap: 1px;
+  --row: 44px;
 
   color-scheme: dark;
 }
@@ -81,18 +80,18 @@ code {
 .app {
   max-width: 1180px;
   margin: 0 auto;
-  padding: 2rem 1.5rem 4rem;
+  padding: 1rem 1.5rem 3rem;
 }
 
 /* ── Masthead ───────────────────────────────────────────────────────── */
 
 .masthead {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 2rem;
+  gap: 0.75rem 2rem;
   flex-wrap: wrap;
-  padding-bottom: 1.25rem;
+  padding-bottom: 0.7rem;
   border-bottom: 1px solid #241d15;
 }
 
@@ -101,7 +100,7 @@ code {
 .wordmark {
   display: inline-flex;
   font-family: "JetBrains Mono Variable", ui-monospace, monospace;
-  font-size: clamp(1.75rem, 5vw, 2.75rem);
+  font-size: 1.75rem;
   font-weight: 700;
   letter-spacing: -0.04em;
   color: var(--amber);
@@ -156,10 +155,9 @@ code {
 }
 
 .link[data-link="live"] .lamp { background: var(--done); box-shadow: 0 0 0 3px #7fb06926; }
-.link[data-link="readonly"] .lamp { background: var(--amber); box-shadow: 0 0 0 3px #ffb22426; }
+.link:is([data-link="readonly"], [data-link="nokey"]) .lamp { background: var(--amber); box-shadow: 0 0 0 3px #ffb22426; }
 .link[data-link="connecting"] .lamp { background: var(--idle); animation: pulse 1.4s ease-in-out infinite; }
-.link[data-link="down"] .lamp,
-.link[data-link="blocked"] .lamp { background: var(--blocked); box-shadow: 0 0 0 3px #ff6a3d26; }
+.link:is([data-link="down"], [data-link="mixed"], [data-link="webkit"], [data-link="denied"], [data-link="wrongkey"]) .lamp { background: var(--blocked); box-shadow: 0 0 0 3px #ff6a3d26; }
 
 @keyframes pulse { 50% { opacity: 0.35; } }
 
@@ -168,7 +166,7 @@ code {
 .controls {
   display: flex;
   gap: 0.5rem;
-  margin: 1.25rem 0;
+  margin: 0.7rem 0;
   flex-wrap: wrap;
 }
 
@@ -206,96 +204,9 @@ code {
 .controls button:hover:not(:disabled) { color: var(--amber); border-color: #4a3a22; background: #1c1610; }
 .controls button:disabled { opacity: 0.4; cursor: not-allowed; }
 
-/* ── The board ──────────────────────────────────────────────────────── */
-
-.board {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap);
-  background: var(--seam);
-  border: 1px solid #241d15;
-  border-radius: 4px;
-  overflow: hidden;
-}
-
-.board-head,
-.row {
-  display: grid;
-  grid-template-columns: 6rem minmax(0, 1fr) 7rem 9.5rem;
-  gap: 1rem;
-  align-items: center;
-  padding: 0 1rem;
-  text-align: left;
-}
-
-.board-head {
-  padding-block: 0.6rem;
-  background: var(--hall);
-  font-size: 0.625rem;
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  color: var(--ink-faint);
-}
-
-.col-status { justify-self: end; }
-
-.row {
-  min-height: var(--row);
-  background: var(--rail);
-  border: 0;
-  border-left: 2px solid transparent;
-  color: var(--ink);
-  font: inherit;
-  cursor: pointer;
-  /* The seam across a Solari flap: one dark line through the middle of the row. */
-  background-image: linear-gradient(to bottom, transparent calc(50% - 1px), #00000059 50%, transparent calc(50% + 1px));
-  transition: background-color 120ms ease;
-}
-
-.row:hover { background-color: #1a150f; }
-.row[data-cursor] { background-color: #201910; border-left-color: var(--amber); }
-
-.cell-folder,
-.cell-engine,
-.cell-status {
-  font-family: "JetBrains Mono Variable", ui-monospace, monospace;
-  font-variant-numeric: tabular-nums;
-  font-size: 0.8125rem;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.cell-folder { color: var(--ink); font-weight: 600; }
-.cell-engine { color: var(--ink-soft); }
-
-._unused_cell_window {
-  font-size: 0.8125rem;
-  color: var(--ink-faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cell-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
-.row[data-status="working"] .cell-status { color: var(--working); }
-.row[data-status="working"] .lamp { background: var(--working); }
-.row[data-status="blocked"] .cell-status { color: var(--blocked); }
-.row[data-status="blocked"] .lamp { background: var(--blocked); }
-.row[data-status="idle"] .cell-status { color: var(--idle); }
-.row[data-status="idle"] .lamp { background: var(--idle); }
-.row[data-status="done"] .cell-status { color: var(--done); }
-.row[data-status="done"] .lamp { background: var(--done); }
-.row[data-status="unknown"] .cell-status { color: var(--unknown); }
-
 /* A drum mid-rotation catches the light on its leading edge. */
 .flap { display: inline-block; }
+.flap-word { display: inline-block; white-space: nowrap; }
 
 [data-settling] .flap {
   background: linear-gradient(to bottom, var(--flap) 0 50%, var(--flap-edge) 50% 100%);
@@ -303,68 +214,15 @@ code {
   border-radius: 1px;
 }
 
-/* ── Viewport ───────────────────────────────────────────────────────── */
-
-.viewport {
-  margin-top: 1.5rem;
-  background: var(--rail);
-  border: 1px solid #241d15;
-  border-radius: 4px;
-  overflow: hidden;
-}
-
-.viewport-head {
-  display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
-  padding: 0.6rem 1rem;
-  background: var(--hall);
-  border-bottom: 1px solid #241d15;
-}
-
-.viewport-target { font-weight: 600; font-size: 0.875rem; }
-
-.viewport-path {
-  font-family: "JetBrains Mono Variable", ui-monospace, monospace;
-  font-size: 0.6875rem;
-  color: var(--ink-faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.viewport pre {
-  margin: 0;
-  padding: 1rem;
-  max-height: 18rem;
-  overflow: auto;
-  font-family: "JetBrains Mono Variable", ui-monospace, monospace;
-  font-size: 0.75rem;
-  line-height: 1.55;
-  color: var(--ink-soft);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
 /* ── Messages ───────────────────────────────────────────────────────── */
-
-.alarm,
-.empty {
-  margin: 1.25rem 0;
-  padding: 0.85rem 1rem;
-  border-radius: 3px;
-  font-size: 0.875rem;
-  line-height: 1.6;
-  max-width: 72ch;
-}
-
-.alarm { background: #1d120d; border: 1px solid #4a2418; color: #ffbfa8; }
-.empty { background: var(--rail); border: 1px solid #241d15; color: var(--ink-soft); }
 
 .notice {
   position: fixed;
   left: 50%;
-  bottom: 1.5rem;
+  bottom: 5.5rem;
+  z-index: 60;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
   transform: translateX(-50%);
   margin: 0;
   padding: 0.6rem 1rem;
@@ -397,6 +255,7 @@ code {
   padding: 1.5rem;
   background: #060404cc;
   backdrop-filter: blur(3px);
+  z-index: 50;
 }
 
 .sheet {
@@ -457,12 +316,12 @@ code {
 
 .sheet-close {
   position: absolute;
-  top: 0.85rem;
-  right: 0.85rem;
+  top: 0.4rem;
+  right: 0.4rem;
   display: grid;
   place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: 44px;
+  height: 44px;
   background: transparent;
   border: 0;
   border-radius: 3px;
@@ -479,47 +338,9 @@ code {
 
 /* ── Narrow ─────────────────────────────────────────────────────────── */
 
-@media (max-width: 860px) {
-  .app { padding: 1.25rem 1rem 3rem; }
-  .masthead { gap: 1rem; }
-  .tally { gap: 1.25rem; }
-  .board-head { display: none; }
-  .row {
-    grid-template-columns: minmax(0, 1fr) 8.5rem;
-    grid-template-areas: "folder status" "engine engine" "pane pane";
-    row-gap: 0.2rem;
-    padding-block: 0.6rem;
-  }
-  .cell-pane { grid-area: pane; }
-  .pane-cell { --pane-size: 5rem; }
-  .cell-folder { grid-area: folder; }
-  .cell-status { grid-area: status; }
-  .cell-engine { grid-area: engine; }
-  ._unused_cell_window { display: none; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
-
-.viewport-target-id {
-  margin-left: auto;
-  font-family: "JetBrains Mono Variable", ui-monospace, monospace;
-  font-size: 0.625rem;
-  color: var(--unknown);
-  white-space: nowrap;
-}
-
-.cell-live {
-  font-family: "JetBrains Mono Variable", ui-monospace, monospace;
-  font-size: 0.75rem;
-  color: var(--ink-faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.row[data-cursor] .cell-live { color: var(--ink-soft); }
 
 .link-stream {
   font-size: 0.5625rem;
@@ -534,30 +355,6 @@ code {
 .link-stream[data-stream="open"] { color: var(--done); border-color: #2f4a27; }
 .link-stream[data-stream="closed"] { color: var(--blocked); border-color: #4a2418; }
 
-
-/* ── Pane cell — a scaled miniature of the whole pane ───────────────── */
-
-.cell-pane { display: block; min-width: 0; }
-
-/* A window cut into the flap, not a card sitting on it. */
-.pane-cell {
-  --pane-size: 6rem;
-  position: relative;
-  display: block;
-  width: var(--pane-size);
-  aspect-ratio: 1;
-  background: #080605;
-  border: 1px solid #241d15;
-  border-radius: 2px;
-  box-shadow: inset 0 1px 3px #000000a6;
-  overflow: hidden;
-  cursor: pointer;
-  transition: border-color 120ms ease;
-}
-
-.pane-cell:hover { border-color: var(--amber); }
-.pane-cell:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
-.row[data-cursor] .pane-cell { border-color: #4a3a22; }
 
 /* True terminal metrics inside, then the whole block is scaled to the square.
    Bottom-left origin keeps the newest line against the edge. */
@@ -581,17 +378,6 @@ code {
 
 .row[data-status="working"] .pane-scale { color: #c9a86a; }
 .row[data-status="blocked"] .pane-scale { color: #c98a72; }
-
-.pane-cell[data-empty] { display: grid; place-items: center; }
-
-.pane-quiet {
-  font-family: "JetBrains Mono Variable", ui-monospace, monospace;
-  font-size: 0.5625rem;
-  color: var(--unknown);
-}
-
-/* The board's own seam does not cross the window. */
-.row[data-cursor] .pane-cell { box-shadow: inset 0 1px 3px #000000a6, 0 0 0 1px #4a3a2233; }
 
 /* ── Terminal ───────────────────────────────────────────────────────── */
 
@@ -628,7 +414,7 @@ code {
   flex: none;
 }
 
-.terminal-title { font-weight: 600; font-size: 0.9375rem; letter-spacing: -0.01em; }
+.terminal-title { min-width: 0; overflow-wrap: anywhere; font-weight: 600; font-size: 0.9375rem; letter-spacing: -0.01em; }
 
 .terminal-meta {
   font-family: "JetBrains Mono Variable", ui-monospace, monospace;
@@ -636,7 +422,7 @@ code {
   color: var(--ink-faint);
 }
 
-.terminal-path { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.terminal-path { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .terminal-status {
   display: inline-flex;
@@ -658,8 +444,9 @@ code {
 .terminal-close {
   display: grid;
   place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: 44px;
+  height: 44px;
+  margin: -0.4rem -0.6rem -0.4rem 0;
   background: transparent;
   border: 0;
   border-radius: 3px;
@@ -708,7 +495,9 @@ code {
 .terminal-compose input::placeholder { color: var(--ink-faint); }
 .terminal-compose input:disabled { opacity: 0.55; cursor: not-allowed; }
 
-.terminal-compose button {
+.terminal-compose p { flex: 1; margin: 0; align-self: center; font-size: 0.8125rem; color: var(--ink-soft); }
+
+.terminal-compose > button {
   padding: 0.5rem 1rem;
   background: var(--amber);
   border: 0;
@@ -720,12 +509,296 @@ code {
   cursor: pointer;
 }
 
-.terminal-compose button:disabled { background: #3a2f22; color: var(--ink-faint); cursor: not-allowed; }
+.terminal-compose > button.quiet { display: inline-flex; align-items: center; gap: 0.35rem; background: transparent; border: 1px solid #2a2118; color: var(--ink-soft); }
+.terminal-compose > button.quiet:hover { color: var(--amber); }
+
+.terminal-compose > button:disabled { background: #3a2f22; color: var(--ink-faint); cursor: not-allowed; }
 
 @media (max-width: 860px) {
   .terminal-scrim { padding: 0; }
   .terminal { width: 100%; height: 100%; border: 0; border-radius: 0; }
-  .terminal-path { display: none; }
+  .terminal-path { visibility: hidden; }
 }
 
 .build { margin-left: auto; color: var(--unknown); font-family: "JetBrains Mono Variable", ui-monospace, monospace; }
+
+/* ── The board: one line for each agent ─────────────────────────────── */
+
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.board {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--seam);
+  border: 1px solid #241d15;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 15rem) minmax(0, 1fr) 2.4rem 5.4rem;
+  grid-template-areas: "pane name line since status" "answers answers answers answers answers";
+  align-items: center;
+  column-gap: 0.75rem;
+  min-height: var(--row);
+  padding: 0 0.8rem 0 0.55rem;
+  background: var(--rail);
+  /* The seam across a Solari flap: one dark line through the middle of the row. */
+  background-image: linear-gradient(to bottom, transparent 21px, #00000059 22px, transparent 23px);
+  scroll-margin: 5rem 0;
+}
+
+.row[data-status="blocked"] { background-color: #1f130c; }
+.row[data-cursor] { background-color: #2a2013; box-shadow: inset 0 0 0 1px var(--amber-dim); }
+
+.cell-name {
+  grid-area: name;
+  min-width: 0;
+  padding: 0.2rem 0;
+  font-family: "JetBrains Mono Variable", ui-monospace, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.15;
+}
+
+.cell-name small {
+  display: block;
+  margin-top: 0.1rem;
+  font: 500 0.6875rem/1.25 "Archivo Variable", system-ui, sans-serif;
+  color: var(--ink-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-open {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+/* The whole row is the button; the answers stand above it. */
+.row-open::after { content: ""; position: absolute; inset: 0; }
+.row-open:focus-visible { outline: none; }
+.row-open:focus-visible::after { outline: 2px solid var(--amber); outline-offset: -2px; border-radius: 2px; }
+.row:is([data-status="idle"], [data-status="unknown"]) .row-open { color: var(--ink-soft); font-weight: 500; }
+
+.cell-line {
+  grid-area: line;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A question is read whole before it is answered. */
+.row[data-status="blocked"] .cell-line {
+  padding: 0.55rem 0 0.35rem;
+  color: var(--ink);
+  font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.cell-since {
+  grid-area: since;
+  justify-self: end;
+  font: 500 0.75rem "JetBrains Mono Variable", ui-monospace, monospace;
+  color: var(--ink-faint);
+}
+
+.cell-status {
+  grid-area: status;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font: 700 0.8125rem "JetBrains Mono Variable", ui-monospace, monospace;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.row { --state: var(--ink-faint); }
+.row[data-status="working"] { --state: var(--working); }
+.row[data-status="blocked"] { --state: var(--blocked); }
+.row[data-status="idle"] { --state: var(--idle); }
+.row[data-status="done"] { --state: var(--done); }
+.cell-status { color: var(--state); }
+.cell-status .lamp { background: var(--state); }
+
+.answers {
+  grid-area: answers;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.1rem 0 0.6rem 48px;
+  pointer-events: none;
+}
+
+.answers-none { font-size: 0.8125rem; color: var(--ink-soft); }
+.terminal-compose .answers { padding: 0; }
+
+.answers button {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  min-height: 34px;
+  padding: 0.4rem 0.7rem;
+  background: #2a1a10;
+  border: 1px solid #5a3320;
+  border-radius: 4px;
+  color: var(--ink);
+  font: 500 0.8125rem/1.45 "Archivo Variable", system-ui, sans-serif;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.answers button:disabled { opacity: 0.45; cursor: default; }
+.answers button[data-busy] { opacity: 1; border-color: var(--amber); }
+
+/* A window cut into the flap, not a card sitting on it. */
+.pane-cell {
+  --pane-size: 36px;
+  grid-area: pane;
+  position: relative;
+  display: block;
+  width: var(--pane-size);
+  aspect-ratio: 1;
+  background: #080605;
+  border: 1px solid #241d15;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.shells {
+  min-height: 34px;
+  margin-top: 0.5rem;
+  padding: 0 0.6rem;
+  background: none;
+  border: 0;
+  color: var(--ink-faint);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+/* No news: the lamps are out and the board says it is old. */
+.app[data-old] .board { filter: grayscale(1); opacity: 0.6; }
+.app[data-old] .tally { opacity: 0.5; }
+
+/* ── What is wrong, and what to do ──────────────────────────────────── */
+
+.empty, .trouble {
+  margin: 0.7rem 0;
+  padding: 0.85rem 1rem;
+  background: var(--rail);
+  border: 1px solid #3a2f22;
+  border-radius: 4px;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.trouble { position: sticky; top: 0.5rem; z-index: 5; }
+.trouble[data-tone="bad"] { background: #1d120d; border-color: #4a2418; }
+.trouble h2 { margin: 0; font-size: 1rem; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
+.trouble p, .trouble ul { margin: 0.35rem 0 0; max-width: 72ch; overflow-wrap: anywhere; }
+.trouble ul { padding-left: 1.1rem; }
+
+.inline-form { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.7rem; }
+
+.inline-form input {
+  flex: 1 1 14rem;
+  width: auto;
+  min-width: 0;
+  padding: 0.55rem 0.75rem;
+  background: var(--hall);
+  border: 1px solid #3a2f22;
+  border-radius: 3px;
+  color: var(--ink);
+  font-family: "JetBrains Mono Variable", ui-monospace, monospace;
+  font-size: 0.8125rem;
+  caret-color: var(--amber);
+}
+
+.inline-form input::placeholder { color: var(--ink-faint); }
+
+.inline-form button, .sheet .inline-form button {
+  margin: 0;
+  padding: 0.55rem 1rem;
+  background: var(--amber);
+  border: 0;
+  border-radius: 3px;
+  color: #140d04;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sheet h2 { padding-right: 2.5rem; overflow-wrap: anywhere; }
+.sheet .refused { margin: 0.6rem 0 0; color: #ffbfa8; }
+.sheet button[type="submit"]:disabled { opacity: 0.6; }
+.sheet button[type="submit"] kbd { background: transparent; border-color: #7a5510; color: #140d04; }
+
+.forget { margin-top: 0.8rem; padding: 0.4rem 0; min-height: 34px; background: none; border: 0; color: var(--ink-soft); font: inherit; font-size: 0.8125rem; text-decoration: underline; cursor: pointer; }
+
+/* ── A mouse may hover; a finger needs room ─────────────────────────── */
+
+@media (hover: hover) {
+  .row:hover { background-color: #1c1610; }
+  .row[data-status="blocked"]:hover { background-color: #27180f; }
+  .row[data-cursor]:hover { background-color: #2a2013; }
+  .answers button:hover:not(:disabled) { border-color: var(--blocked); }
+  .shells:hover, .forget:hover { color: var(--amber); }
+}
+
+@media (pointer: coarse) {
+  .controls button, .answers button, .inline-form button, .inline-form input, .filter, .shells, .forget,
+  .sheet button[type="submit"], .terminal-compose > button, .terminal-compose input { min-height: 44px; }
+  .answers button { align-items: center; }
+  /* below 16px an iPad zooms into the field */
+  .filter, .inline-form input, .sheet textarea, .sheet input, .terminal-compose input { font-size: 1rem; }
+  .legend span:not(.build) { display: none; }
+}
+
+@media (max-width: 860px) {
+  .app { padding: 0.9rem 1rem 2.5rem; }
+  .row { grid-template-columns: 36px minmax(0, 13.5rem) minmax(0, 1fr) 2.4rem 5.4rem; }
+}
+
+@media (max-width: 560px) {
+  .app { padding-inline: 0.75rem; }
+  .tally { gap: 1rem; }
+  .controls .filter { flex-basis: 100%; }
+  .controls button { flex: 1; justify-content: center; padding-inline: 0.4rem; }
+  .row {
+    grid-template-columns: minmax(0, 1fr) 2.4rem 5.4rem;
+    grid-template-areas: "name since status" "line line line" "answers answers answers";
+    padding: 0.35rem 0.7rem;
+    background-image: none;
+  }
+  .pane-cell { display: none; }
+  .row[data-status="blocked"] .cell-line { padding: 0.2rem 0 0.35rem; }
+  .answers { padding: 0.1rem 0 0.35rem; }
+  .row .answers button { width: 100%; }
+}

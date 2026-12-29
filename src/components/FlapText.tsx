@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 // A Solari board does not fade between words. Each drum steps through its
 // alphabet until the right glyph lands, so a change is heard and seen as
@@ -7,70 +7,66 @@ import { useEffect, useRef, useState } from "react";
 
 const ALPHABET = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-·:/";
 const STEP_MS = 42;
+/** A glyph that is on no drum (Thai, an underscore) lands after a few steps. */
+const STRANGER_STEPS = 4;
+
+const segmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("th", { granularity: "grapheme" }) : null;
+/** Whole characters: a Thai letter keeps its vowel and its tone mark. */
+const glyphs = (text: string): string[] =>
+  segmenter ? Array.from(segmenter.segment(text), part => part.segment) : Array.from(text);
 
 function stepsBetween(from: string, to: string): number {
-  const a = ALPHABET.indexOf(from);
-  const b = ALPHABET.indexOf(to);
-  if (a === -1 || b === -1) return 1;
-  return (b - a + ALPHABET.length) % ALPHABET.length;
+  if (from === to) return 0;
+  const a = ALPHABET.indexOf(from), b = ALPHABET.indexOf(to);
+  return a < 0 || b < 0 ? STRANGER_STEPS : (b - a + ALPHABET.length) % ALPHABET.length;
 }
 
-interface FlapTextProps {
-  value: string;
-  /** Pad to a fixed drum count so a row never reflows while it settles. */
-  width?: number;
-  className?: string;
+/** Break a long name after a dash, never inside a word. */
+function words(drums: string[]): { at: number; drums: string[] }[] {
+  const out = [{ at: 0, drums: [] as string[] }];
+  drums.forEach((drum, index) => {
+    out[out.length - 1].drums.push(drum);
+    if (/^[-_./ ]$/.test(drum) && index < drums.length - 1) out.push({ at: index + 1, drums: [] });
+  });
+  return out;
 }
 
-export function FlapText({ value, width, className }: FlapTextProps) {
-  const target = (width ? value.padEnd(width) : value).toUpperCase();
+export function FlapText({ value, className }: { value: string; className?: string }) {
+  const target = value.toUpperCase();
   const [shown, setShown] = useState(target);
-  const frame = useRef<number | undefined>(undefined);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const current = useRef(target);
 
   useEffect(() => {
-    if (shown === target) return;
+    if (current.current === target) return;
+    const show = (text: string) => { current.current = text; setShown(text); };
     // Respect the operator's setting: a board that flickers is worse than one
     // that simply updates.
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setShown(target);
-      return;
-    }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { show(target); return; }
 
-    let current = shown.padEnd(target.length).slice(0, target.length);
-    const remaining = Array.from(target).map((char, index) =>
-      stepsBetween(current[index] ?? " ", char));
+    const from = glyphs(current.current), to = glyphs(target);
+    const drums = Array.from({ length: Math.max(from.length, to.length) }, (_, i) => from[i] ?? " ");
+    const remaining = drums.map((drum, i) => stepsBetween(drum, to[i] ?? " "));
+    const timer = setInterval(() => {
+      drums.forEach((drum, i) => {
+        if (remaining[i] <= 0) return;
+        remaining[i] -= 1;
+        drums[i] = remaining[i] === 0 ? to[i] ?? " " : ALPHABET[(ALPHABET.indexOf(drum) + 1) % ALPHABET.length];
+      });
+      if (remaining.some(steps => steps > 0)) show(drums.join(""));
+      else { clearInterval(timer); show(target); }
+    }, STEP_MS);
+    return () => clearInterval(timer);
+  }, [target]);
 
-    const tick = () => {
-      let moved = false;
-      const next = Array.from(current);
-      for (let index = 0; index < next.length; index++) {
-        if (remaining[index] <= 0) { next[index] = target[index]; continue; }
-        const position = ALPHABET.indexOf(next[index]);
-        next[index] = position === -1
-          ? target[index]
-          : ALPHABET[(position + 1) % ALPHABET.length];
-        remaining[index] -= 1;
-        moved = true;
-      }
-      current = next.join("");
-      setShown(current);
-      if (moved) timer.current = setTimeout(() => { frame.current = requestAnimationFrame(tick); }, STEP_MS);
-    };
-
-    timer.current = setTimeout(() => { frame.current = requestAnimationFrame(tick); }, STEP_MS);
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-      if (frame.current) cancelAnimationFrame(frame.current);
-    };
-  }, [target, shown]);
-
-  const settling = shown !== target;
+  const groups = useMemo(() => words(glyphs(shown)), [shown]);
   return (
-    <span className={className} data-settling={settling || undefined} aria-label={value}>
-      {Array.from(shown).map((char, index) => (
-        <span className="flap" key={index} aria-hidden="true">
-          {char === " " ? " " : char}
+    <span className={className} data-settling={shown !== target || undefined}>
+      <span className="unseen">{value}</span>
+      {groups.map(group => (
+        <span className="flap-word" key={group.at} aria-hidden="true">
+          {group.drums.map((drum, index) => (
+            <span className="flap" key={index}>{drum === " " ? " " : drum}</span>
+          ))}
         </span>
       ))}
     </span>
