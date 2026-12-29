@@ -373,6 +373,8 @@ export default function App() {
 
   const covered = panel !== "none" || !!opened;
   const mayWrite = !!selected && !selected.readOnly;
+  // Without news the counts are unknown, not zero.
+  const known = (n: number) => (heard ? n : "–");
   const asOf = heard && fleet.agents.length ? new Date(heard).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : null;
 
   return (
@@ -382,9 +384,9 @@ export default function App() {
           <h1><FlapText value="BRIDGE" className="wordmark" /></h1>
 
           <dl className="tally">
-            <div data-alert={counts.waiting > 0 || undefined}><dt>Waiting</dt><dd>{counts.waiting}</dd></div>
-            <div><dt>Working</dt><dd>{counts.working}</dd></div>
-            <div><dt>Agents</dt><dd>{counts.agents}</dd></div>
+            <div data-alert={counts.waiting > 0 || undefined}><dt>Waiting</dt><dd>{known(counts.waiting)}</dd></div>
+            <div><dt>Working</dt><dd>{known(counts.working)}</dd></div>
+            <div><dt>Agents</dt><dd>{known(counts.agents)}</dd></div>
           </dl>
 
           <div className="link" data-link={link}>
