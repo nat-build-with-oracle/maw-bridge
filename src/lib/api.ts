@@ -26,6 +26,18 @@ export interface Agent {
   cwd: string | null;
   status: PaneStatus;
   active: boolean;
+  /** What a person calls it: the folder, else its name. */
+  title: string;
+  /** What a newer server knows besides; an older one leaves these out. */
+  label: string | null;
+  team: string | null;
+  /** The computer it lives on, when that is not the one the server runs on. */
+  host: string | null;
+  topic: string | null;
+  /** When its state last changed, in seconds. */
+  since: number | null;
+  /** It may be looked at, but not typed to. */
+  readOnly: boolean;
 }
 
 export interface Fleet {
@@ -123,6 +135,30 @@ export function mixedContentBlocked(): boolean {
   return !loopback;
 }
 
+/** Safari, and every browser on an iPad or iPhone. */
+export function isWebKit(agent = win()?.navigator.userAgent ?? ""): boolean {
+  return /AppleWebKit\//.test(agent) && !/(Chrome|Chromium|Edg)\//.test(agent);
+}
+
+/**
+ * WebKit counts http://localhost as mixed content on an https page and refuses
+ * it. Chrome and Firefox let it through. The page still tries, so that it works
+ * by itself the day Safari changes its mind; this only explains a failure.
+ */
+export function webkitRefuses(): boolean {
+  return isWebKit() && win()?.location.protocol === "https:" && httpBase().startsWith("http:");
+}
+
+/** Whether the browser itself has said no, or still asks, about reaching this computer. */
+export async function localNetworkPermission(): Promise<PermissionState | null> {
+  if (!addressSpace()) return null;
+  for (const name of ["loopback-network", "local-network-access"]) {
+    try { return (await navigator.permissions.query({ name: name as PermissionName })).state; }
+    catch { /* this browser has no such permission */ }
+  }
+  return null;
+}
+
 /**
  * Chrome's Private Network Access blocks a public HTTPS page from reaching a
  * private or loopback address unless the request opts in. Without this the
@@ -143,7 +179,25 @@ export function addressSpace(): "loopback" | "local" | undefined {
 }
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
+  constructor(message: string, readonly status: number, readonly code = "") { super(message); }
+}
+
+/** A refusal in words the person can act on. */
+export function refusal(error: unknown, who: string): string {
+  const code = error instanceof ApiError ? error.code : error instanceof Error ? error.message : "";
+  if (error instanceof ApiError && error.status === 401) return "This needs the key.";
+  switch (code) {
+    case "operator_token_required_for_writes": return "This needs the key.";
+    case "target_blocked": return `${who} waits for an answer to its question. Answer that first.`;
+    case "composer_not_empty": return `Somebody has begun to type to ${who}. Nothing was sent.`;
+    case "target_changed":
+    case "target_not_found": return `${who} is no longer there. Nothing was sent.`;
+    case "target_not_agent": return `${who} is a shell, not an agent. Nothing was sent.`;
+    case "question_changed": return `${who} no longer asks that. Nothing was sent.`;
+    case "line_closed": return "The line to the server is not open. Nothing was sent.";
+    case "no_reply": return `The server did not say whether it reached ${who}. Look before you press again.`;
+    default: return `The server did not take it for ${who}.`;
+  }
 }
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -155,9 +209,11 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (space) request.targetAddressSpace = space;
   const response = await fetch(new URL(path, httpBase()), request);
   if (!response.ok) {
+    const body = await response.json().catch(() => null) as { error?: unknown } | null;
     throw new ApiError(
       response.status === 401 ? "operator token required" : `${path} failed`,
       response.status,
+      typeof body?.error === "string" ? body.error : "",
     );
   }
   return response.json() as Promise<T>;
@@ -166,8 +222,21 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 export interface RawWindow {
   index: number; name: string; active: boolean;
   cwd?: string; status?: string; agent?: string;
+  topic?: string; since?: number; readOnly?: boolean;
 }
-export interface RawSession { name: string; windows: RawWindow[]; source?: string }
+export interface RawSession {
+  name: string; windows: RawWindow[]; source?: string;
+  label?: string; host?: string; readOnly?: boolean;
+}
+
+const words = (value: unknown): string | null =>
+  typeof value === "string" && value.trim() ? value.trim() : null;
+
+/** "http://mba" and "mba" are the computer mba; "local" is the server's own. */
+function hostOf(session: RawSession): string | null {
+  const name = words(session.host) ?? words(session.source);
+  return !name || name === "local" ? null : name.replace(/^https?:\/\//, "");
+}
 
 function paneStatus(value: string | undefined): PaneStatus {
   return value === "working" || value === "idle" || value === "blocked" || value === "done"
@@ -189,17 +258,32 @@ function folderOf(cwd: string | undefined): string | null {
 export function toFleet(sessions: RawSession[]): Fleet {
   const agents: Agent[] = [];
   for (const session of sessions) {
+    // the server writes "team/space"; the space is nearly always the folder again
+    const label = words(session.label);
+    const slash = label?.indexOf("/") ?? -1;
+    const host = hostOf(session);
     for (const window of session.windows ?? []) {
+      const folder = folderOf(window.cwd);
+      const engine = words(window.agent);
+      const name = words(window.name) ?? "";
+      const bare = !name || name === engine || /^\w+:p\w+$/.test(name);
       agents.push({
         target: `${session.name}:${window.index}`,
         session: session.name,
         window: window.index,
-        name: window.name,
-        agent: window.agent?.trim() || null,
-        folder: folderOf(window.cwd),
+        name: bare ? "" : name,
+        agent: engine,
+        folder,
         cwd: window.cwd ?? null,
         status: paneStatus(window.status),
         active: !!window.active,
+        title: folder ?? (bare ? label?.slice(slash + 1) || engine || "shell" : name),
+        label: label && slash >= 0 ? label.slice(slash + 1) : label,
+        team: label && slash > 0 ? label.slice(0, slash) : null,
+        host,
+        topic: words(window.topic),
+        since: typeof window.since === "number" ? window.since : null,
+        readOnly: !!(window.readOnly ?? session.readOnly),
       });
     }
   }
@@ -211,9 +295,9 @@ export async function fetchFleet(signal?: AbortSignal): Promise<Fleet> {
 }
 
 export async function capture(target: string, signal?: AbortSignal): Promise<string> {
-  const data = await call<{ output?: string; text?: string }>(
+  const data = await call<{ content?: string; output?: string; text?: string }>(
     `/api/capture?target=${encodeURIComponent(target)}`, { signal });
-  return data.output ?? data.text ?? "";
+  return data.content ?? data.output ?? data.text ?? "";
 }
 
 export async function send(target: string, text: string): Promise<void> {

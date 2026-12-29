@@ -1,345 +1,519 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Board } from "./components/Board";
+import { canPress } from "./components/Answers";
+import { Board, type Row } from "./components/Board";
 import { Terminal } from "./components/Terminal";
 import { FlapText } from "./components/FlapText";
+import { HostForm, KeyForm, LINK_WORDS, Trouble, type Link } from "./components/Trouble";
 import { IconBolt, IconClose, IconKey, IconLink, IconSend } from "./components/icons";
 import {
-  ApiError, backendOrigin, clearBackendOrigin, fetchFleet, mixedContentBlocked,
-  operatorToken, send, setBackendOrigin, setOperatorToken, toFleet, wake,
-  type Agent, type Fleet, type RawSession,
+  ApiError, backendOrigin, capture, clearBackendOrigin, fetchFleet, localNetworkPermission,
+  mixedContentBlocked, operatorToken, refusal, send, setBackendOrigin, setOperatorToken, toFleet,
+  wake, webkitRefuses, type Agent, type Fleet, type RawSession,
 } from "./lib/api";
+import { inOrder, matches } from "./lib/find";
+import { gist, pressable, readAsk, sameAsk, short } from "./lib/gist";
 import { FleetSocket, type SocketState } from "./lib/socket";
 
-type Link = "connecting" | "live" | "readonly" | "down" | "blocked";
-
 const POLL_MS = 4000;
-const STATUS_ORDER = { blocked: 0, working: 1, idle: 2, done: 3, unknown: 4 } as const;
+/** Hidden for so long the page closes its line and only asks who waits, now and then. */
+const REST_AFTER_MS = 10_000;
+const REST_POLL_MS = 15_000;
+const NOBODY: Fleet = { agents: [], sessions: 0 };
+
+type Panel = "none" | "host" | "token" | "help" | "send";
 
 export default function App() {
-  const [fleet, setFleet] = useState<Fleet>({ agents: [], sessions: 0 });
+  const [fleet, setFleet] = useState<Fleet>(NOBODY);
   const [link, setLink] = useState<Link>("connecting");
-  const [detail, setDetail] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
+  const [heard, setHeard] = useState<number | null>(null);
   const [previews, setPreviews] = useState<Record<string, string>>({});
+  /** Whole screens of those whose question is longer than a preview. */
+  const [screens, setScreens] = useState<Record<string, { of: string; text: string }>>({});
   const [streaming, setStreaming] = useState<SocketState>("connecting");
-  const socketRef = useRef<FleetSocket | null>(null);
-  const selectedRef = useRef("");
-  const [reconnectKey, setReconnectKey] = useState(0);
-  const [terminal, setTerminal] = useState<Agent | null>(null);
+  const [resting, setResting] = useState(false);
+  const [round, setRound] = useState(0);
+  const [detail, setDetail] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [cursor, setCursor] = useState(0);
-  const [panel, setPanel] = useState<"none" | "host" | "token" | "help" | "send">("none");
+  const [at, setAt] = useState<string | null>(null);
+  const [shells, setShells] = useState(false);
+  const [panel, setPanel] = useState<Panel>("none");
+  const [writeTo, setWriteTo] = useState<Agent | null>(null);
+  const [writing, setWriting] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const [busy, setBusy] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const [visible, setVisible] = useState<string[]>([]);
+  /** Which state of whom has been looked at, so that a question herdr calls "done" is found. */
+  const [looked, setLooked] = useState<Record<string, string>>({});
+  const socketRef = useRef<FleetSocket | null>(null);
+  const openRef = useRef<string | null>(null);
   const filterRef = useRef<HTMLInputElement>(null);
-  const composeRef = useRef<HTMLTextAreaElement>(null);
+  const changed = useRef(new Map<string, { status: string; when?: number }>());
+  const pressing = useRef(new Set<string>());
 
-  const agents = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    const matched = needle
-      ? fleet.agents.filter(agent => [agent.session, agent.folder, agent.agent, agent.name]
-          .filter(Boolean).join(" ").toLowerCase().includes(needle))
-      : fleet.agents;
-    return [...matched].sort((a, b) =>
-      STATUS_ORDER[a.status] - STATUS_ORDER[b.status]
-      || (a.folder ?? "").localeCompare(b.folder ?? "")
-      || a.session.localeCompare(b.session));
-  }, [fleet.agents, query]);
+  const ready = link === "live" || link === "readonly";
+  const hasKey = !!operatorToken();
 
-  const selected: Agent | undefined = agents[Math.min(cursor, agents.length - 1)];
-
-  useEffect(() => { setCursor(0); }, [query]);
-
-  const poll = useCallback(async (signal: AbortSignal) => {
-    if (mixedContentBlocked()) { setLink("blocked"); return; }
-    try {
-      setFleet(await fetchFleet(signal));
-      setLink(operatorToken() ? "live" : "readonly");
-    } catch (error) {
-      if (signal.aborted) return;
-      setLink(error instanceof ApiError && error.status === 401 ? "readonly" : "down");
+  const news = useCallback((next: Fleet) => {
+    // Since when: the server says it, or the page saw the change itself.
+    const now = Date.now() / 1000;
+    for (const agent of next.agents) {
+      const was = changed.current.get(agent.target);
+      if (was?.status !== agent.status) changed.current.set(agent.target, { status: agent.status, when: was ? now : undefined });
     }
+    setFleet(next);
+    setHeard(Date.now());
+    setLink(operatorToken() ? "live" : "readonly");
   }, []);
-
-  // One HTTP read on mount so the board is populated even where the socket
-  // cannot open, then the socket takes over and the poll stops.
-  useEffect(() => {
-    const controller = new AbortController();
-    void poll(controller.signal);
-    const id = setInterval(() => {
-      if (socketRef.current && streamingRef.current === "open") return;
-      void poll(controller.signal);
-    }, POLL_MS);
-    return () => { controller.abort(); clearInterval(id); };
-  }, [poll]);
-
-  const streamingRef = useRef<SocketState>("connecting");
-  useEffect(() => { streamingRef.current = streaming; }, [streaming]);
-
-  useEffect(() => {
-    if (mixedContentBlocked()) return;
-    const socket = new FleetSocket({
-      onSessions: (sessions) => {
-        setFleet(toFleet(sessions as RawSession[]));
-        setLink(operatorToken() ? "live" : "readonly");
-      },
-      onPreviews: (data) => setPreviews(current => ({ ...current, ...data })),
-      onCapture: (target, content) => {
-        if (target === selectedRef.current) setDetail(content);
-      },
-      onState: setStreaming,
-      onError: (reason) => {
-        // A write refused for want of a token is the expected resting state of
-        // a read-only board, not something to shout about.
-        if (reason === "operator_token_required_for_writes") setLink("readonly");
-      },
-    });
-    socketRef.current = socket;
-    void socket.connect();
-    return () => { socket.close(); socketRef.current = null; };
-  }, [reconnectKey]);
-
-  // The selected pane streams at 80 lines; the visible rows at 15.
-  const streamTarget = terminal?.target ?? selected?.target ?? "";
-  useEffect(() => {
-    selectedRef.current = streamTarget;
-    setDetail(null);
-    if (streamTarget) socketRef.current?.select(streamTarget);
-  }, [streamTarget]);
-
-  useEffect(() => {
-    socketRef.current?.subscribePreviews(agents.slice(0, 16).map(agent => agent.target));
-  }, [agents.map(agent => agent.target).join("\u0000")]);
 
   const flash = useCallback((message: string) => {
     setNotice(message);
-    setTimeout(() => setNotice(current => (current === message ? null : current)), 4000);
+    setTimeout(() => setNotice(current => (current === message ? null : current)), 5000);
   }, []);
 
-  const runWake = useCallback(async () => {
-    if (!selected) return;
-    try { await wake(selected.target); flash(`woke ${selected.target}`); }
-    catch (error) {
-      flash(error instanceof ApiError && error.status === 401
-        ? "writes need an operator token — press t"
-        : `wake failed for ${selected.target}`);
+  // ── The line to the server ────────────────────────────────────────────
+
+  const poll = useCallback(async (signal: AbortSignal) => {
+    if (mixedContentBlocked()) { setLink("mixed"); return; }
+    try {
+      news(await fetchFleet(signal));
+    } catch (error) {
+      if (signal.aborted) return;
+      if (error instanceof ApiError && error.status === 401) {
+        setFleet(NOBODY);
+        setLink(operatorToken() ? "wrongkey" : "nokey");
+      } else if (error instanceof ApiError) setLink("down");
+      else if (webkitRefuses()) setLink("webkit");
+      else setLink(await localNetworkPermission() === "denied" ? "denied" : "down");
     }
-  }, [selected, flash]);
+  }, [news]);
 
+  const streams = useRef(false);
+  streams.current = streaming === "open";
+
+  // One HTTP read first, so the board is filled even where the socket cannot
+  // open; then the socket takes over and the poll stops.
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const typing = event.target instanceof HTMLInputElement
-        || event.target instanceof HTMLTextAreaElement;
-      if (event.key === "Escape") {
-        if (terminal) { setTerminal(null); return; }
-        if (panel !== "none") { setPanel("none"); return; }
-        if (typing) { (event.target as HTMLElement).blur(); return; }
-        if (query) setQuery("");
-        return;
-      }
-      if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (terminal) return;
-      if (event.key === "Enter") { event.preventDefault(); if (selected) setTerminal(selected); return; }
-      if (event.key === "/") { event.preventDefault(); filterRef.current?.focus(); return; }
-      if (event.key === "j" || event.key === "ArrowDown") {
-        event.preventDefault(); setCursor(c => Math.min(c + 1, agents.length - 1)); return;
-      }
-      if (event.key === "k" || event.key === "ArrowUp") {
-        event.preventDefault(); setCursor(c => Math.max(c - 1, 0)); return;
-      }
-      if (event.key === "g") { setCursor(0); return; }
-      if (event.key === "G") { setCursor(Math.max(agents.length - 1, 0)); return; }
-      if (event.key === "w") { void runWake(); return; }
-      if (event.key === "s") { event.preventDefault(); setPanel("send"); return; }
-      if (event.key === "h") { setPanel("host"); return; }
-      if (event.key === "t") { setPanel("token"); return; }
-      if (event.key === "?") { setPanel(p => (p === "help" ? "none" : "help")); return; }
+    const controller = new AbortController();
+    let asking = false;
+    const ask = async () => {
+      if (asking || streams.current) return;
+      asking = true;
+      await poll(controller.signal);
+      asking = false;
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [agents.length, panel, query, runWake, terminal, selected]);
+    void ask();
+    const id = setInterval(() => void ask(), resting ? REST_POLL_MS : POLL_MS);
+    return () => { controller.abort(); clearInterval(id); };
+  }, [poll, round, resting]);
 
   useEffect(() => {
-    if (panel === "send") composeRef.current?.focus();
-  }, [panel]);
+    if (!ready || resting) return;
+    const socket = new FleetSocket({
+      onSessions: sessions => news(toFleet(sessions as RawSession[])),
+      onPreviews: data => setPreviews(current => ({ ...current, ...data })),
+      onCapture: (target, content) => { if (target === openRef.current) setDetail(content); },
+      onState: setStreaming,
+      onError: () => { /* the one who pressed is told; the rest repairs itself */ },
+    });
+    socketRef.current = socket;
+    void socket.connect();
+    return () => { socket.close(); socketRef.current = null; setStreaming("closed"); };
+  }, [ready, resting, round, news]);
 
   useEffect(() => {
-    if (!terminal) return;
-    const fresh = fleet.agents.find(agent => agent.target === terminal.target);
-    if (fresh && fresh.status !== terminal.status) setTerminal(fresh);
-  }, [fleet.agents, terminal]);
+    if (link !== "connecting") { setSlow(false); return; }
+    const id = setTimeout(() => setSlow(true), 1500);
+    return () => clearTimeout(id);
+  }, [link, round]);
 
-  const origin = backendOrigin();
-  const counts = useMemo(() => ({
-    working: fleet.agents.filter(a => a.status === "working").length,
-    blocked: fleet.agents.filter(a => a.status === "blocked").length,
-  }), [fleet.agents]);
+  // Nobody looks: let the server's computer rest too.
+  useEffect(() => {
+    let id: ReturnType<typeof setTimeout>;
+    const look = () => {
+      clearTimeout(id);
+      if (document.hidden) id = setTimeout(() => setResting(true), REST_AFTER_MS); else setResting(false);
+    };
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => { clearTimeout(id); document.removeEventListener("visibilitychange", look); };
+  }, []);
+
+  /** Another server or another key: nothing of the old one stays on the page. */
+  const startAgain = useCallback(() => {
+    setFleet(NOBODY); setPreviews({}); setScreens({}); setLooked({}); setHeard(null);
+    setOpen(null); setAt(null); setPanel("none"); setWriteTo(null); setLink("connecting");
+    changed.current.clear();
+    setRound(n => n + 1);
+  }, []);
+
+  const useKey = useCallback((key: string) => { setOperatorToken(key); startAgain(); }, [startAgain]);
+  const useHost = useCallback((host: string) => {
+    try { if (host.trim()) setBackendOrigin(host); else clearBackendOrigin(); }
+    catch { flash("That is not an address."); return; }
+    startAgain();
+  }, [flash, startAgain]);
+
+  // ── Who stands on the board ───────────────────────────────────────────
+
+  const screenOf = useCallback((target: string) => {
+    const preview = previews[target], screen = screens[target];
+    return screen && screen.of === preview ? screen.text : preview;
+  }, [previews, screens]);
+
+  const people = useMemo(() => fleet.agents.map(agent => {
+    const words = agent.agent && !agent.readOnly ? gist(screenOf(agent.target)) : { line: "" };
+    // herdr calls a question with boxes "done"; the screen knows better
+    const waits = !!words.ask && agent.status !== "working" && agent.status !== "unknown";
+    return { agent: waits ? { ...agent, status: "blocked" as const } : agent, gist: words };
+  }), [fleet.agents, screenOf]);
+
+  const rows = useMemo<Row[]>(() => {
+    const teams = new Set(fleet.agents.map(agent => agent.team).filter(Boolean)).size;
+    const since = (agent: Agent) => agent.since ?? changed.current.get(agent.target)?.when;
+    const of = new Map(people.map(person => [person.agent.target, person]));
+    const shown = people.map(person => person.agent)
+      .filter(agent => (agent.agent || shells || query.trim()) && matches(agent, query));
+    const side = (agent: Agent) => [agent.name !== agent.title && agent.name,
+      teams > 1 && agent.team, agent.host !== agent.team && agent.host].filter(Boolean).join(" · ");
+    const twins = new Map<string, number>();
+    for (const agent of shown) { const k = agent.title + side(agent); twins.set(k, (twins.get(k) ?? 0) + 1); }
+    return inOrder(shown, since).map(agent => {
+      const words = of.get(agent.target)!.gist, known = since(agent), also = side(agent);
+      return {
+        agent, gist: words,
+        since: words.time ?? (known ? short(Date.now() / 1000 - known) : ""),
+        // two that read the same are told apart by their pane
+        also: twins.get(agent.title + also)! > 1 ? [also, `pane ${agent.window}`].filter(Boolean).join(" · ") : also,
+      };
+    });
+  }, [people, fleet.agents, query, shells]);
+
+  const cursor = rows.findIndex(row => row.agent.target === at);
+  const selected = cursor >= 0 ? rows[cursor].agent : undefined;
+  const opened = people.find(person => person.agent.target === open);
+  const counts = useMemo(() => {
+    const agents = people.map(person => person.agent).filter(agent => agent.agent);
+    return {
+      agents: agents.length, shells: people.length - agents.length,
+      waiting: agents.filter(agent => agent.status === "blocked").length,
+      working: agents.filter(agent => agent.status === "working").length,
+    };
+  }, [people]);
+
+  useEffect(() => {
+    document.title = counts.waiting && ready ? `${counts.waiting} ${counts.waiting === 1 ? "waits" : "wait"} · Bridge` : "Bridge";
+  }, [counts.waiting, ready]);
+
+  // ── What is streamed ──────────────────────────────────────────────────
+
+  // The server sends few previews at a time. In sight, whoever has changed and
+  // was not looked at yet comes first, so that no row stays empty; then who
+  // waits or works; then the rest.
+  const wanted = useMemo(() => {
+    const seen = new Set(visible);
+    const rank = ({ agent }: { agent: Agent }) => {
+      const here = seen.has(agent.target), fresh = looked[agent.target] !== agent.status;
+      const busyNow = agent.status === "blocked" || agent.status === "working";
+      return here && fresh ? 0 : here && busyNow ? 1 : agent.status === "blocked" ? 2
+        : fresh && (busyNow || agent.status === "done") ? 3 : here ? 4 : 9;
+    };
+    return people.filter(person => person.agent.agent && !person.agent.readOnly)
+      .map(person => ({ target: person.agent.target, rank: rank(person) }))
+      .filter(item => item.rank < 9).sort((a, b) => a.rank - b.rank).slice(0, 30).map(item => item.target);
+  }, [people, visible, looked]);
+  const wantedKey = wanted.join("\0");
+
+  useEffect(() => {
+    if (streaming === "open") socketRef.current?.subscribePreviews(wanted);
+  }, [wantedKey, streaming]);
+
+  // A question may be drawn a moment after the agent stops, so a look lasts a while.
+  useEffect(() => {
+    const seen = people.filter(({ agent }) => wanted.includes(agent.target)
+      && previews[agent.target] !== undefined && looked[agent.target] !== agent.status);
+    if (!seen.length) return;
+    const id = setTimeout(() => setLooked(current => ({
+      ...current, ...Object.fromEntries(seen.map(({ agent }) => [agent.target, agent.status])),
+    })), 1600);
+    return () => clearTimeout(id);
+  }, [wantedKey, people.map(p => p.agent.status + (previews[p.agent.target] === undefined)).join()]);
+
+  // A question longer than the preview: read that one screen whole, once.
+  useEffect(() => {
+    for (const { agent, gist: words } of people) {
+      const preview = previews[agent.target];
+      if (agent.status !== "blocked" || agent.readOnly || preview === undefined) continue;
+      if (words.ask?.whole || screens[agent.target]?.of === preview) continue;
+      setScreens(current => ({ ...current, [agent.target]: { of: preview, text: preview } }));
+      void capture(agent.target).then(text =>
+        setScreens(current => ({ ...current, [agent.target]: { of: preview, text } })), () => undefined);
+    }
+  }, [people, previews, screens]);
+
+  useEffect(() => {
+    openRef.current = open;
+    setDetail(null);
+    if (!open || opened?.agent.readOnly) return;
+    if (streaming === "open") { socketRef.current?.select(open); return; }
+    // Without the line the pane is asked for instead, so it never "waits" for ever.
+    const read = () => void capture(open).then(text => { if (openRef.current === open) setDetail(text); }, () => undefined);
+    read();
+    const id = setInterval(read, POLL_MS);
+    return () => clearInterval(id);
+  }, [open, streaming, opened?.agent.readOnly]);
+
+  // ── What the person does ──────────────────────────────────────────────
+
+  const runWake = useCallback(async (agent: Agent) => {
+    if (!operatorToken()) { setPanel("token"); return; }
+    try { await wake(agent.target); flash(`Woke ${agent.title}.`); }
+    catch (error) { flash(refusal(error, agent.title)); }
+  }, [flash]);
+
+  const answer = useCallback(async (agent: Agent, digit: string) => {
+    if (!operatorToken()) { setPanel("token"); return; }
+    const { target, title } = agent;
+    const shown = readAsk(screenOf(target) ?? "");
+    const option = shown && canPress(agent) ? pressable(shown).find(o => o.n === digit) : undefined;
+    if (!option || pressing.current.has(target)) return;
+    pressing.current.add(target);
+    setBusy(current => ({ ...current, [target]: digit }));
+    try {
+      // The board may be a second old. A digit that comes after the question
+      // lands in the input box, or answers the next question: look once more.
+      if (!sameAsk(shown, readAsk(await capture(target)))) throw new Error("question_changed");
+      if (!socketRef.current) throw new Error("line_closed");
+      await socketRef.current.press(target, digit);
+      flash(`Answered ${title}: ${option.words}`);
+      // The old question stays on the board until the next look; keep its buttons shut.
+      await new Promise(resolve => setTimeout(resolve, 2500));
+    } catch (error) { flash(refusal(error, title)); }
+    pressing.current.delete(target);
+    setBusy(({ [target]: _, ...rest }) => rest);
+  }, [flash, screenOf]);
+
+  const say = useCallback(async (agent: Agent, text: string): Promise<string | null> => {
+    try { await send(agent.target, text); flash(`Sent to ${agent.title}.`); return null; }
+    catch (error) { return refusal(error, agent.title); }
+  }, [flash]);
+
+  const compose = useCallback((agent: Agent) => {
+    if (!operatorToken()) { setPanel("token"); return; }
+    // The sheet keeps whom it was opened for, whatever the board does meanwhile.
+    setWriteTo(agent); setWriting({ busy: false, error: null }); setPanel("send");
+  }, []);
+
+  const openAgent = useCallback((agent: Agent) => { setAt(agent.target); setOpen(agent.target); }, []);
+
+  const move = (step: number) => {
+    const next = rows[cursor < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, cursor + step))];
+    if (next) setAt(next.agent.target);
+  };
+
+  const onKey = useRef<(event: KeyboardEvent) => void>(() => undefined);
+  onKey.current = event => {
+    const element = event.target instanceof HTMLElement ? event.target : null;
+    const filtering = element === filterRef.current;
+    const typing = !!element?.closest("input, textarea");
+    const command = event.metaKey || event.ctrlKey;
+    if (event.isComposing) return;
+    if (command && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      setPanel("none"); setOpen(null);
+      // after the sheet is gone and the board can be reached again
+      requestAnimationFrame(() => { filterRef.current?.focus(); filterRef.current?.select(); });
+      return;
+    }
+    if (command && event.key === "Enter") {
+      const form = element?.closest("form");
+      if (form) { event.preventDefault(); form.requestSubmit(); }
+      return;
+    }
+    if (event.key === "Escape") {
+      if (panel !== "none") setPanel("none");
+      else if (open) setOpen(null);
+      else if (query) setQuery("");
+      else if (typing) element?.blur();
+      return;
+    }
+    if (command || event.altKey || panel !== "none" || open) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (typing && !filtering) return;
+      event.preventDefault(); move(event.key === "ArrowDown" ? 1 : -1); return;
+    }
+    if (filtering && event.key === "Enter") {
+      event.preventDefault();
+      const who = selected ?? rows[0]?.agent;
+      if (who) openAgent(who);
+      return;
+    }
+    if (typing) return;
+    // A button that has the focus keeps its own Enter.
+    if (event.key === "Enter") { if (!element?.closest("button, a") && selected) { event.preventDefault(); openAgent(selected); } return; }
+    if (/^[1-9]$/.test(event.key)) { if (selected?.status === "blocked") void answer(selected, event.key); return; }
+    const act: Record<string, () => void> = {
+      "/": () => filterRef.current?.focus(),
+      j: () => move(1), k: () => move(-1),
+      g: () => { if (rows[0]) setAt(rows[0].agent.target); },
+      G: () => { const end = rows.at(-1); if (end) setAt(end.agent.target); },
+      w: () => { if (selected && !selected.readOnly) void runWake(selected); },
+      s: () => { if (selected && !selected.readOnly) compose(selected); },
+      h: () => setPanel("host"), t: () => setPanel("token"), "?": () => setPanel("help"),
+    };
+    // Without this the key that opens a field is also typed into it.
+    if (act[event.key]) { event.preventDefault(); act[event.key](); }
+  };
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => onKey.current(event);
+    window.addEventListener("keydown", listen);
+    return () => window.removeEventListener("keydown", listen);
+  }, []);
+
+  const covered = panel !== "none" || !!opened;
+  const mayWrite = !!selected && !selected.readOnly;
+  // Without news the counts are unknown, not zero.
+  const known = (n: number) => (heard ? n : "–");
+  const asOf = heard && fleet.agents.length ? new Date(heard).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : null;
 
   return (
-    <div className="app">
-      <header className="masthead">
-        <h1>
-          <FlapText value="BRIDGE" className="wordmark" />
-        </h1>
+    <>
+      <div className="app" inert={covered} data-old={(!ready && fleet.agents.length > 0) || undefined}>
+        <header className="masthead">
+          <h1><FlapText value="BRIDGE" className="wordmark" /></h1>
 
-        <dl className="tally">
-          <div><dt>Agents</dt><dd>{fleet.agents.length}</dd></div>
-          <div><dt>Sessions</dt><dd>{fleet.sessions}</dd></div>
-          <div><dt>Working</dt><dd>{counts.working}</dd></div>
-          <div data-alert={counts.blocked > 0 || undefined}>
-            <dt>Blocked</dt><dd>{counts.blocked}</dd>
+          <dl className="tally">
+            <div data-alert={counts.waiting > 0 || undefined}><dt>Waiting</dt><dd>{known(counts.waiting)}</dd></div>
+            <div><dt>Working</dt><dd>{known(counts.working)}</dd></div>
+            <div><dt>Agents</dt><dd>{known(counts.agents)}</dd></div>
+          </dl>
+
+          <div className="link" data-link={link}>
+            <i className="lamp" aria-hidden="true" />
+            <span className="link-state">{LINK_WORDS[link]}</span>
+            <span className="link-host">{backendOrigin() ?? "same origin"}</span>
+            {ready && (
+              <span className="link-stream" data-stream={streaming}>
+                {streaming === "open" ? "streaming" : streaming === "connecting" ? "opening" : "polling"}
+              </span>
+            )}
           </div>
-        </dl>
+        </header>
 
-        <div className="link" data-link={link}>
-          <i className="lamp" aria-hidden="true" />
-          <span className="link-state">
-            {link === "live" ? "Operator" : link === "readonly" ? "Read only"
-              : link === "connecting" ? "Connecting" : link === "blocked" ? "Blocked" : "No signal"}
-          </span>
-          <span className="link-host">{origin ?? "same origin"}</span>
-          <span className="link-stream" data-stream={streaming}>
-            {streaming === "open" ? "streaming" : streaming === "connecting" ? "opening" : "polling"}
-          </span>
+        <div className="controls">
+          <input
+            ref={filterRef}
+            className="filter"
+            type="search"
+            value={query}
+            onChange={event => { setQuery(event.target.value); setAt(null); }}
+            placeholder="Find by name, team, state or folder"
+            spellCheck={false}
+            autoComplete="off"
+            aria-label="Find agents"
+          />
+          <button type="button" onClick={() => setPanel("host")}><IconLink /> Host</button>
+          <button type="button" onClick={() => setPanel("token")}><IconKey /> Key</button>
+          <button type="button" onClick={() => selected && void runWake(selected)} disabled={!mayWrite}><IconBolt /> Wake</button>
+          <button type="button" onClick={() => selected && compose(selected)} disabled={!mayWrite}><IconSend /> Send</button>
         </div>
-      </header>
 
-      <div className="controls">
-        <input
-          ref={filterRef}
-          className="filter"
-          value={query}
-          onChange={event => setQuery(event.target.value)}
-          placeholder="Filter by folder, session, or engine"
-          spellCheck={false}
-          autoComplete="off"
-          aria-label="Filter agents"
-        />
-        <button type="button" onClick={() => setPanel("host")}><IconLink /> Host</button>
-        <button type="button" onClick={() => setPanel("token")}><IconKey /> Token</button>
-        <button type="button" onClick={() => void runWake()} disabled={!selected}><IconBolt /> Wake</button>
-        <button type="button" onClick={() => setPanel("send")} disabled={!selected}><IconSend /> Send</button>
+        <Trouble link={link} slow={slow} asOf={asOf} onKey={useKey} onHost={useHost} />
+
+        {rows.length > 0 && (
+          <Board rows={rows} previews={previews} at={at} busy={busy} onSelect={setAt} onOpen={openAgent}
+            onAnswer={(agent, digit) => void answer(agent, digit)} onVisible={setVisible} />
+        )}
+        {rows.length === 0 && ready && (
+          <p className="empty">
+            {query.trim() ? `Nobody matches “${query.trim()}”.`
+              : "The server answers, and it has no agents right now."}
+          </p>
+        )}
+        {counts.shells > 0 && !query.trim() && (
+          <button type="button" className="shells" aria-expanded={shells} onClick={() => setShells(!shells)}>
+            {shells ? "Hide" : "Show"} {counts.shells} {counts.shells === 1 ? "shell" : "shells"}
+          </button>
+        )}
+
+        <footer className="legend">
+          <span><kbd>⌘K</kbd> find</span>
+          <span><kbd>j</kbd><kbd>k</kbd> move</span>
+          <span><kbd>1</kbd>…<kbd>9</kbd> answer</span>
+          <span><kbd>⏎</kbd> terminal</span>
+          <span><kbd>s</kbd> send</span>
+          <span><kbd>w</kbd> wake</span>
+          <span><kbd>?</kbd> keys</span>
+          <span className="build" title="build">{__BUILD_ID__}</span>
+        </footer>
       </div>
 
-      {link === "blocked" && (
-        <p className="alarm">
-          This page is HTTPS and the backend is plain HTTP, so the browser refuses the
-          request before it leaves. Open this board over HTTP, or serve the backend over HTTPS.
-        </p>
-      )}
-      {link === "down" && (
-        <p className="alarm">
-          No answer from {origin ?? "this origin"}. Start it with
-          {" "}<code>maw herdr serve --token-file ~/.maw-herdr-token --listen 127.0.0.1:3456</code>
-          {" "}then press <kbd>h</kbd> to point the board at it.
-        </p>
-      )}
-
-      {agents.length === 0 ? (
-        <p className="empty">
-          {fleet.agents.length === 0
-            ? "No agents reported. The fleet is asleep, or the board is pointed somewhere empty."
-            : `Nothing matches “${query}”.`}
-        </p>
-      ) : (
-        <Board
-          agents={agents}
-          cursor={Math.min(cursor, agents.length - 1)}
-          onSelect={setCursor}
-          previews={previews}
-          onOpenTerminal={setTerminal}
-        />
-      )}
-
-
-      <footer className="legend">
-        <span><kbd>/</kbd> filter</span>
-        <span><kbd>j</kbd><kbd>k</kbd> move</span>
-        <span><kbd>w</kbd> wake</span>
-        <span><kbd>s</kbd> send</span>
-        <span><kbd>h</kbd> host</span>
-        <span><kbd>t</kbd> token</span>
-        <span><kbd>⏎</kbd> terminal</span>
-        <span><kbd>?</kbd> keys</span>
-        <span className="build" title="build">{__BUILD_ID__}</span>
-      </footer>
-
-      {notice && <p className="notice" role="status">{notice}</p>}
-
-      {terminal && (
-        <Terminal
-          agent={terminal}
-          content={detail}
-          readOnly={!operatorToken()}
-          onClose={() => setTerminal(null)}
-          onSend={text => {
-            void send(terminal.target, text)
-              .then(() => flash(`sent to ${terminal.folder ?? terminal.target}`))
-              .catch(error => flash(error instanceof ApiError && error.status === 401
-                ? "writes need an operator token — press t" : "send failed"));
-          }}
-        />
+      {opened && (
+        <div inert={panel !== "none"}>
+          <Terminal
+            key={opened.agent.target}
+            agent={opened.agent}
+            content={detail}
+            ask={opened.gist.ask}
+            busy={busy[opened.agent.target]}
+            hasKey={hasKey}
+            onClose={() => setOpen(null)}
+            onKey={() => setPanel("token")}
+            onWake={() => void runWake(opened.agent)}
+            onAnswer={digit => void answer(opened.agent, digit)}
+            onSend={async text => {
+              const error = await say(opened.agent, text);
+              if (error) flash(error);
+              return !error;
+            }}
+          />
+        </div>
       )}
 
       {panel !== "none" && (
         <div className="sheet-scrim" onClick={event => { if (event.target === event.currentTarget) setPanel("none"); }}>
-          <section className="sheet" role="dialog" aria-modal="true" aria-label={panel}>
+          <section className="sheet" role="dialog" aria-modal="true" aria-label={panel === "token" ? "key" : panel}>
             <button type="button" className="sheet-close" onClick={() => setPanel("none")} aria-label="Close">
               <IconClose />
             </button>
 
             {panel === "host" && (
-              <form onSubmit={event => {
-                event.preventDefault();
-                const value = new FormData(event.currentTarget).get("host");
-                if (typeof value === "string" && value.trim()) {
-                  try { setBackendOrigin(value); setPanel("none"); setReconnectKey(k => k + 1); flash("host set"); }
-                  catch { flash("that is not a reachable address"); }
-                } else { clearBackendOrigin(); setPanel("none"); setReconnectKey(k => k + 1); flash("back to same origin"); }
-              }}>
-                <h2>Backend</h2>
-                <p>Where <code>maw herdr serve</code> is listening. Blank goes back to this page's own origin.</p>
-                <input name="host" defaultValue={origin ?? ""} placeholder="http://127.0.0.1:3456"
-                  spellCheck={false} autoComplete="off" autoFocus aria-label="Backend origin" />
-                <button type="submit">Point the board</button>
-              </form>
+              <>
+                <h2>Server</h2>
+                <p>Where <code>maw herdr serve</code> answers. Leave it empty for the usual one.</p>
+                <HostForm onHost={useHost} autoFocus />
+              </>
             )}
 
             {panel === "token" && (
-              <form onSubmit={event => {
-                event.preventDefault();
-                const value = new FormData(event.currentTarget).get("token");
-                setOperatorToken(typeof value === "string" ? value : "");
-                setPanel("none");
-                setReconnectKey(k => k + 1);
-                flash(operatorToken() ? "token stored" : "token cleared");
-              }}>
-                <h2>Operator token</h2>
+              <>
+                <h2>Key</h2>
                 <p>
-                  Reads work without it. Wake and send do not. It is the contents of your
-                  token file, kept in this browser only.
+                  What stands in the token file of the server. It stays in this browser and goes
+                  only to {backendOrigin() ?? "this page's own server"}. Most servers show nothing
+                  without it; one started for a demo lets you look, but not type.
                 </p>
-                <input name="token" type="password" defaultValue={operatorToken() ?? ""}
-                  placeholder="contents of ~/.maw-herdr-token" autoComplete="off" autoFocus
-                  aria-label="Operator token" />
-                <button type="submit">Store it</button>
-              </form>
+                <KeyForm onKey={useKey} again />
+                {hasKey && <button type="button" className="forget" onClick={() => useKey("")}>Forget the key</button>}
+              </>
             )}
 
-            {panel === "send" && selected && (
+            {panel === "send" && writeTo && (
               <form onSubmit={async event => {
                 event.preventDefault();
                 const value = new FormData(event.currentTarget).get("text");
-                if (typeof value !== "string" || !value.trim()) return;
-                setPanel("none");
-                try { await send(selected.target, value); flash(`sent to ${selected.folder ?? selected.target}`); }
-                catch (error) {
-                  flash(error instanceof ApiError && error.status === 401
-                    ? "writes need an operator token — press t" : "send failed");
-                }
+                if (typeof value !== "string" || !value.trim() || writing.busy) return;
+                setWriting({ busy: true, error: null });
+                const error = await say(writeTo, value);
+                setWriting({ busy: false, error });
+                if (!error) setPanel("none");
               }}>
-                <h2>Send to {selected.folder ?? selected.session}</h2>
-                <p>Typed straight into the pane, exactly as if you were at its keyboard.</p>
-                <textarea ref={composeRef} name="text" rows={4} placeholder="Message for this agent" />
-                <button type="submit">Send</button>
+                <h2>Send to {writeTo.title}</h2>
+                <p>It reaches the agent as if you had typed it at its keyboard.</p>
+                <textarea name="text" rows={4} autoFocus placeholder={`Message for ${writeTo.title}`} aria-label={`Message for ${writeTo.title}`} />
+                {writing.error && <p className="refused" role="alert">{writing.error}</p>}
+                <button type="submit" disabled={writing.busy}>{writing.busy ? "Sending" : "Send"} <kbd>⌘⏎</kbd></button>
               </form>
             )}
 
@@ -347,18 +521,18 @@ export default function App() {
               <div>
                 <h2>Keys</h2>
                 <dl className="keymap">
-                  <div><dt><kbd>/</kbd></dt><dd>Filter the board</dd></div>
+                  <div><dt><kbd>⌘K</kbd> <kbd>/</kbd></dt><dd>Find by name, team, state, folder; <kbd>⏎</kbd> opens</dd></div>
                   <div><dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Move the cursor</dd></div>
                   <div><dt><kbd>g</kbd> <kbd>G</kbd></dt><dd>First and last row</dd></div>
-                  <div><dt><kbd>w</kbd></dt><dd>Wake the selected agent</dd></div>
-                  <div><dt><kbd>s</kbd></dt><dd>Send it a message</dd></div>
-                  <div><dt><kbd>h</kbd></dt><dd>Point at another backend</dd></div>
-                  <div><dt><kbd>t</kbd></dt><dd>Store the operator token</dd></div>
-                  <div><dt><kbd>Esc</kbd></dt><dd>Close, or clear the filter</dd></div>
+                  <div><dt><kbd>1</kbd> … <kbd>9</kbd></dt><dd>Answer the one under the cursor</dd></div>
+                  <div><dt><kbd>⏎</kbd></dt><dd>Open its terminal</dd></div>
+                  <div><dt><kbd>s</kbd></dt><dd>Write to it; <kbd>⌘⏎</kbd> sends</dd></div>
+                  <div><dt><kbd>w</kbd></dt><dd>Wake it</dd></div>
+                  <div><dt><kbd>h</kbd> <kbd>t</kbd></dt><dd>Another server, the key</dd></div>
+                  <div><dt><kbd>Esc</kbd></dt><dd>Close, or clear the search</dd></div>
                 </dl>
                 <p>
-                  Point the board at a fleet from a link with
-                  {" "}<code>?host=http://localhost:3456</code>. The page asks before it
+                  A link may name a server with <code>?host=</code>. The page asks before it
                   goes there, and the key goes only where it was typed for.
                 </p>
               </div>
@@ -366,6 +540,8 @@ export default function App() {
           </section>
         </div>
       )}
-    </div>
+
+      {notice && <p className="notice" role="status">{notice}</p>}
+    </>
   );
 }

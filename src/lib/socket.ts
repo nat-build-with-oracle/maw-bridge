@@ -15,6 +15,10 @@ import { addressSpace, backendOrigin, operatorToken, socketURL } from "./api";
 
 export const WS_PROTOCOL = "maw.ws.v1";
 
+/** The errors that answer a press; all others are about streaming. */
+const REFUSALS = new Set(["send_failed", "target_blocked", "target_not_found", "target_changed",
+  "operator_token_required_for_writes", "target_and_text_required"]);
+
 export type SocketState = "connecting" | "open" | "closed";
 
 export interface SocketEvents {
@@ -52,6 +56,10 @@ export class FleetSocket {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private previewTargets: string[] = [];
   private selected = "";
+  private room = 30;
+  private subscribed: string | null = null;
+  /** Presses the server has not answered yet. It answers them in order. */
+  private pending: { settle: (reason?: string) => void }[] = [];
 
   constructor(private readonly events: SocketEvents) {}
 
@@ -70,6 +78,7 @@ export class FleetSocket {
 
     socket.onopen = () => {
       this.attempt = 0;
+      this.subscribed = null;
       this.events.onState("open");
       // Re-assert what we were watching; a reconnect must not silently
       // downgrade the board to a roster with no live output.
@@ -95,7 +104,18 @@ export class FleetSocket {
           }
           return;
         case "error":
-          if (typeof message.error === "string") this.events.onError(message.error);
+          if (typeof message.error !== "string") return;
+          if (message.error === "too_many_previews" && this.room > 16) {
+            this.room = 16;
+            this.subscribed = null;
+            this.subscribePreviews(this.previewTargets);
+            return;
+          }
+          if (REFUSALS.has(message.error)) this.pending.shift()?.settle(message.error);
+          this.events.onError(message.error);
+          return;
+        case "sent":
+          this.pending.shift()?.settle();
           return;
         default:
           return;
@@ -103,6 +123,7 @@ export class FleetSocket {
     };
 
     socket.onclose = (event) => {
+      for (const press of this.pending.splice(0)) press.settle("no_reply");
       if (this.closed) return;
       this.events.onState("closed", event.code === 1006 ? "refused" : String(event.code));
       // Exponential backoff with a 15s ceiling: a laptop that sleeps through a
@@ -125,20 +146,42 @@ export class FleetSocket {
     if (target) this.send({ type: "select", target });
   }
 
-  /** 15-line previews for the visible rows. The server caps this at 16. */
+  /** 15-line previews. A newer server takes 30 rows, an older one 16 and says so. */
   subscribePreviews(targets: string[]): void {
-    this.previewTargets = targets.slice(0, 16);
-    this.send({ type: "subscribe-previews", targets: this.previewTargets });
+    this.previewTargets = targets;
+    const now = targets.slice(0, this.room);
+    // The same people in another order are no news, and asking again costs a read of each.
+    const key = [...now].sort().join("\0");
+    if (key === this.subscribed) return;
+    this.subscribed = key;
+    this.send({ type: "subscribe-previews", targets: now });
   }
 
-  wake(target: string): void { this.send({ type: "wake", target }); }
-
-  sendText(target: string, text: string): void { this.send({ type: "send", target, text }); }
+  /**
+   * One key into the pane, without Enter: that is how a question is answered.
+   * POST /api/send refuses an agent that waits, rightly, because a sentence
+   * typed into a question picks answers at random.
+   */
+  press(target: string, digit: string): Promise<void> {
+    if (!/^\d$/.test(digit)) return Promise.reject(new Error("not a digit"));
+    if (this.ws?.readyState !== WebSocket.OPEN) return Promise.reject(new Error("line_closed"));
+    return new Promise((resolve, reject) => {
+      // After a silence it is unknown which press the next word is about, so the
+      // slot stays in the queue and only the person stops waiting.
+      const timer = setTimeout(() => reject(new Error("no_reply")), 8000);
+      this.pending.push({ settle: reason => {
+        clearTimeout(timer);
+        if (reason) reject(new Error(reason)); else resolve();
+      } });
+      this.send({ type: "send", target, text: digit });
+    });
+  }
 
   close(): void {
     this.closed = true;
     if (this.timer) clearTimeout(this.timer);
     this.ws?.close();
     this.ws = null;
+    for (const press of this.pending.splice(0)) press.settle("no_reply");
   }
 }
