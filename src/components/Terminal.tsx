@@ -10,10 +10,11 @@ import type { Ask } from "../lib/gist";
  * itself pinned to the bottom the way a terminal does, unless the reader has
  * scrolled up to look at something.
  */
-export function Terminal({ agent, content, ask, busy, hasKey, onClose, onSend, onAnswer, onWake, onKey }: {
+export function Terminal({ agent, content, ask, read, busy, hasKey, onClose, onSend, onAnswer, onWake, onKey }: {
   agent: Agent;
   content: string | null;
   ask: Ask | undefined;
+  read: boolean;
   busy: string | undefined;
   hasKey: boolean;
   onClose: () => void;
@@ -78,7 +79,7 @@ export function Terminal({ agent, content, ask, busy, hasKey, onClose, onSend, o
           </div>
         ) : waits ? (
           <div className="terminal-compose">
-            <Answers agent={agent} ask={ask} read={content !== null} busy={busy} onAnswer={onAnswer} />
+            <Answers agent={agent} ask={ask} read={read} busy={busy} onAnswer={onAnswer} />
           </div>
         ) : (
           <form

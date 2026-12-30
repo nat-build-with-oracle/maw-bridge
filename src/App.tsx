@@ -11,7 +11,7 @@ import {
   wake, webkitRefuses, type Agent, type Fleet, type RawSession,
 } from "./lib/api";
 import { inOrder, matches } from "./lib/find";
-import { gist, pressable, readAsk, sameAsk, short } from "./lib/gist";
+import { gist, pressable, readAsk, sameAsk, short, still } from "./lib/gist";
 import { FleetSocket, type SocketState } from "./lib/socket";
 
 const POLL_MS = 4000;
@@ -28,8 +28,8 @@ export default function App() {
   const [slow, setSlow] = useState(false);
   const [heard, setHeard] = useState<number | null>(null);
   const [previews, setPreviews] = useState<Record<string, string>>({});
-  /** Whole screens of those whose question is longer than a preview. */
-  const [screens, setScreens] = useState<Record<string, { of: string; text: string }>>({});
+  /** Whole screens of those whose question is longer than a preview; no text while it is being read. */
+  const [screens, setScreens] = useState<Record<string, { of: string; text?: string }>>({});
   const [streaming, setStreaming] = useState<SocketState>("connecting");
   const [resting, setResting] = useState(false);
   const [round, setRound] = useState(0);
@@ -51,6 +51,8 @@ export default function App() {
   const filterRef = useRef<HTMLInputElement>(null);
   const changed = useRef(new Map<string, { status: string; when?: number }>());
   const pressing = useRef(new Set<string>());
+  const previewsRef = useRef(previews);
+  previewsRef.current = previews;
 
   const ready = link === "live" || link === "readonly";
   const hasKey = !!operatorToken();
@@ -159,7 +161,7 @@ export default function App() {
 
   const screenOf = useCallback((target: string) => {
     const preview = previews[target], screen = screens[target];
-    return screen && screen.of === preview ? screen.text : preview;
+    return preview !== undefined && screen?.of === still(preview) ? screen.text ?? preview : preview;
   }, [previews, screens]);
 
   const people = useMemo(() => fleet.agents.map(agent => {
@@ -168,6 +170,12 @@ export default function App() {
     const waits = !!words.ask && agent.status !== "working" && agent.status !== "unknown";
     return { agent: waits ? { ...agent, status: "blocked" as const } : agent, gist: words };
   }), [fleet.agents, screenOf]);
+
+  /** Whether all of a screen that is needed has been seen: the preview, or the longer look that is on its way. */
+  const read = useCallback((target: string) => {
+    const preview = previews[target];
+    return preview !== undefined && !(screens[target]?.of === still(preview) && screens[target].text === undefined);
+  }, [previews, screens]);
 
   const rows = useMemo<Row[]>(() => {
     const teams = new Set(fleet.agents.map(agent => agent.team).filter(Boolean)).size;
@@ -240,16 +248,24 @@ export default function App() {
     return () => clearTimeout(id);
   }, [wantedKey, people.map(p => p.agent.status + (previews[p.agent.target] === undefined)).join()]);
 
-  // A question longer than the preview: read that one screen whole, once.
+  // A question longer than the preview, or one without its command: read that
+  // one screen whole, once. Two commands can end in the same 15 lines, so what
+  // was read is thrown away as soon as its owner waits no more.
   useEffect(() => {
+    const over: string[] = [];
     for (const { agent, gist: words } of people) {
-      const preview = previews[agent.target];
-      if (agent.status !== "blocked" || agent.readOnly || preview === undefined) continue;
-      if (words.ask?.whole || screens[agent.target]?.of === preview) continue;
-      setScreens(current => ({ ...current, [agent.target]: { of: preview, text: preview } }));
-      void capture(agent.target).then(text =>
-        setScreens(current => ({ ...current, [agent.target]: { of: preview, text } })), () => undefined);
+      const { target } = agent, preview = previews[target];
+      if (agent.status !== "blocked") { if (screens[target]) over.push(target); continue; }
+      if (agent.readOnly || preview === undefined || words.ask?.whole) continue;
+      const of = still(preview);
+      if (screens[target]?.of === of) continue;
+      const keep = (text?: string) => setScreens(current => (
+        // a slow reply about an older question must not cover a newer one
+        text !== undefined && current[target]?.of !== of ? current : { ...current, [target]: { of, text } }));
+      keep();
+      void capture(target).then(keep, () => keep(preview));
     }
+    if (over.length) setScreens(current => Object.fromEntries(Object.entries(current).filter(([target]) => !over.includes(target))));
   }, [people, previews, screens]);
 
   useEffect(() => {
@@ -283,12 +299,20 @@ export default function App() {
     try {
       // The board may be a second old. A digit that comes after the question
       // lands in the input box, or answers the next question: look once more.
-      if (!sameAsk(shown, readAsk(await capture(target)))) throw new Error("question_changed");
+      const seen = await capture(target);
+      if (!sameAsk(shown, readAsk(seen))) {
+        // Show what stands there now, or the same refusal would come for ever.
+        const preview = previewsRef.current[target];
+        if (preview !== undefined) setScreens(current => ({ ...current, [target]: { of: still(preview), text: seen } }));
+        throw new Error("question_changed");
+      }
       if (!socketRef.current) throw new Error("line_closed");
       await socketRef.current.press(target, digit);
       flash(`Answered ${title}: ${option.words}`);
       // The old question stays on the board until the next look; keep its buttons shut.
       await new Promise(resolve => setTimeout(resolve, 2500));
+      // The next question may end in the same lines: read that one afresh.
+      setScreens(({ [target]: _, ...rest }) => rest);
     } catch (error) { flash(refusal(error, title)); }
     pressing.current.delete(target);
     setBusy(({ [target]: _, ...rest }) => rest);
@@ -422,7 +446,7 @@ export default function App() {
         <Trouble link={link} slow={slow} asOf={asOf} onKey={useKey} onHost={useHost} />
 
         {rows.length > 0 && (
-          <Board rows={rows} previews={previews} at={at} busy={busy} onSelect={setAt} onOpen={openAgent}
+          <Board rows={rows} previews={previews} read={read} at={at} busy={busy} onSelect={setAt} onOpen={openAgent}
             onAnswer={(agent, digit) => void answer(agent, digit)} onVisible={setVisible} />
         )}
         {rows.length === 0 && ready && (
@@ -456,6 +480,7 @@ export default function App() {
             agent={opened.agent}
             content={detail}
             ask={opened.gist.ask}
+            read={read(opened.agent.target)}
             busy={busy[opened.agent.target]}
             hasKey={hasKey}
             onClose={() => setOpen(null)}
