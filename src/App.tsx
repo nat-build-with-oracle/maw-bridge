@@ -167,8 +167,9 @@ export default function App() {
 
   const people = useMemo(() => fleet.agents.map(agent => {
     const words = agent.agent && !agent.readOnly ? gist(screenOf(agent.target)) : { line: "" };
-    // herdr calls a question with boxes "done"; the screen knows better
-    const waits = !!words.ask && agent.status !== "working" && agent.status !== "unknown";
+    // The state is the server's word, with one exception from before the kit: an
+    // older herdr calls a question with boxes "done". A menu without digits is none.
+    const waits = !!words.ask?.options.some(option => option.n) && agent.status !== "working" && agent.status !== "unknown";
     return { agent: waits ? { ...agent, status: "blocked" as const } : agent, gist: words };
   }), [fleet.agents, screenOf]);
 
