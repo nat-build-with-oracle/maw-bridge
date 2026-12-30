@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { canPress } from "./components/Answers";
 import { Board, type Row } from "./components/Board";
 import { Terminal } from "./components/Terminal";
 import { FlapText } from "./components/FlapText";
@@ -8,10 +7,12 @@ import { IconBolt, IconClose, IconKey, IconLink, IconSend } from "./components/i
 import {
   ApiError, backendOrigin, capture, clearBackendOrigin, fetchFleet, localNetworkPermission,
   mixedContentBlocked, operatorToken, refusal, send, setBackendOrigin, setOperatorToken, toFleet,
-  wake, webkitRefuses, type Agent, type Fleet, type RawSession,
+  wake, webkitRefuses, type Agent, type Fleet,
 } from "./lib/api";
-import { inOrder, matches } from "./lib/find";
-import { gist, pressable, readAsk, sameAsk, short, still } from "./lib/gist";
+import { answer as giveAnswer, says } from "../kit/answer.ts";
+import { inOrder, matches } from "../kit/find.ts";
+import type { RawSession } from "../kit/people.ts";
+import { gist, pressable, readAsk, short, still } from "../kit/screen.ts";
 import { FleetSocket, type SocketState } from "./lib/socket";
 
 const POLL_MS = 4000;
@@ -292,28 +293,25 @@ export default function App() {
     if (!operatorToken()) { setPanel("token"); return; }
     const { target, title } = agent;
     const shown = readAsk(screenOf(target) ?? "");
-    const option = shown && canPress(agent) ? pressable(shown).find(o => o.n === digit) : undefined;
-    if (!option || pressing.current.has(target)) return;
+    if (!shown || !pressable(shown).some(o => o.n === digit) || pressing.current.has(target)) return;
     pressing.current.add(target);
     setBusy(current => ({ ...current, [target]: digit }));
-    try {
-      // The board may be a second old. A digit that comes after the question
-      // lands in the input box, or answers the next question: look once more.
-      const seen = await capture(target);
-      if (!sameAsk(shown, readAsk(seen))) {
-        // Show what stands there now, or the same refusal would come for ever.
-        const preview = previewsRef.current[target];
-        if (preview !== undefined) setScreens(current => ({ ...current, [target]: { of: still(preview), text: seen } }));
-        throw new Error("question_changed");
-      }
-      if (!socketRef.current) throw new Error("line_closed");
-      await socketRef.current.press(target, digit);
-      flash(`Answered ${title}: ${option.words}`);
+    const done = await giveAnswer(agent, shown, digit, {
+      look: capture,
+      press: (to, key) => socketRef.current?.press(to, key) ?? Promise.reject(new Error("line_closed")),
+    });
+    if (done.sent) {
+      flash(`Answered ${title}: ${done.words}`);
       // The old question stays on the board until the next look; keep its buttons shut.
       await new Promise(resolve => setTimeout(resolve, 2500));
       // The next question may end in the same lines: read that one afresh.
       setScreens(({ [target]: _, ...rest }) => rest);
-    } catch (error) { flash(refusal(error, title)); }
+    } else {
+      flash(says(done.code, title));
+      // Show what stands there now, or the same refusal would come for ever.
+      const { screen } = done, preview = previewsRef.current[target];
+      if (screen !== undefined && preview !== undefined) setScreens(current => ({ ...current, [target]: { of: still(preview), text: screen } }));
+    }
     pressing.current.delete(target);
     setBusy(({ [target]: _, ...rest }) => rest);
   }, [flash, screenOf]);

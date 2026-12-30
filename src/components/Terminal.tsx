@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Answers } from "./Answers";
 import { IconBolt, IconClose } from "./icons";
 import type { Agent } from "../lib/api";
-import type { Ask } from "../lib/gist";
+import type { Ask } from "../../kit/screen.ts";
 
 /**
  * The full pane, streaming. The board's cells carry the shape; this carries

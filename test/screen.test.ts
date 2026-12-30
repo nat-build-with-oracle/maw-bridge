@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { gist, pressable, readAsk, sameAsk, still } from "../src/lib/gist";
+import { gist, pressable, readAsk, sameAsk, still } from "../kit/screen.ts";
 
 const rule = "─".repeat(100), dashes = "╌".repeat(100);
 const box = [rule, "❯ ", rule, "  ⏸ manual mode on · ? for shortcuts"].join("\n");

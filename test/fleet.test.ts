@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { isWebKit, toFleet } from "../src/lib/api";
-import { inOrder, matches } from "../src/lib/find";
+import { inOrder, matches } from "../kit/find.ts";
 
 const old = [{ name: "c3R1ZGlv/dzE", source: "local", label: "studio/harbor-oracle", windows: [
   { index: 1, name: "claude", active: true, cwd: "/work/demo-co/harbor-oracle", status: "blocked", agent: "claude" },
