@@ -60,10 +60,16 @@ What an agent does, and since when, is read out of the 15 terminal lines the
 server streams anyway (`kit/screen.ts`). A question is recognised on the
 screen too, because herdr calls some of them "done".
 
-The small square on the left is the real terminal, scaled down. The words are
-not readable and are not meant to be: what carries is the *shape* of the output.
-Click the row, or press <kbd>⏎</kbd>, for the full terminal, still streaming,
-with a line to type back into it.
+The face on the left is one colour and one or two letters for one name. Under a
+mouse it shows the last lines of the real screen. Click the row, or press
+<kbd>⏎</kbd>, for the full terminal, still streaming, with a line to type back
+into it.
+
+Whoever waits or works stands in a block of its own, in two columns from 1200 px
+on. Those who are free are one line, "29 free"; press it, or search, to see them.
+
+An agent on another computer can be looked at only. When the server names its
+conversation, its row has "Open in Oracle Desk".
 
 ## Answering
 

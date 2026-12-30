@@ -618,8 +618,8 @@ code {
 }
 
 .row[data-status="blocked"] { align-items: start; }
-.row[data-status="blocked"] > :is(.pane-cell, .cell-name, .cell-since, .cell-status) { margin-top: 0.55rem; }
-.row[data-status="blocked"] > .pane-cell { margin-top: 4px; }
+.row[data-status="blocked"] > :is(.cell-name, .cell-since, .cell-status) { margin-top: 0.55rem; }
+.row[data-status="blocked"] > .face { margin-top: 6px; }
 
 /* Stands above the row's button, so that it can be scrolled. Half a line more
    than eight: one sees that it goes on. */
@@ -699,19 +699,59 @@ code {
 .answers button:disabled { opacity: 0.45; cursor: default; }
 .answers button[data-busy] { opacity: 1; border-color: var(--amber); }
 
-/* A window cut into the flap, not a card sitting on it. */
-.pane-cell {
-  --pane-size: 36px;
+/* Who it is. Under a mouse it shows the screen. */
+.face {
   grid-area: pane;
   position: relative;
-  display: block;
-  width: var(--pane-size);
-  aspect-ratio: 1;
-  background: #080605;
-  border: 1px solid #241d15;
-  border-radius: 2px;
-  overflow: hidden;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: #fff;
+  font: 650 0.8125rem/1 "Archivo Variable", system-ui, sans-serif;
+  cursor: pointer;
 }
+
+.face:has(.peek) { z-index: 20; }
+
+.peek {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+  max-width: calc(100vw - 16px);
+  padding: 0.6rem 0.75rem;
+  overflow: hidden;
+  background: #0b0908;
+  border: 1px solid #4a3c2a;
+  border-radius: 6px;
+  box-shadow: 0 12px 40px #000a;
+  color: var(--ink-soft);
+  font: 400 0.6875rem/1.25 "JetBrains Mono Variable", ui-monospace, monospace;
+  white-space: pre;
+  pointer-events: none;
+}
+
+.answers a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0.4rem 0.7rem;
+  background: #1f1912;
+  border: 1px solid #5a4a30;
+  border-radius: 4px;
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+  pointer-events: auto;
+}
+.answers a:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+.boards { display: grid; gap: 0.6rem; }
+.folded { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 
 .shells {
   min-height: 34px;
@@ -793,16 +833,49 @@ code {
   .row[data-status="blocked"]:hover { background-color: #27180f; }
   .row[data-cursor]:hover { background-color: #2a2013; }
   .answers button:hover:not(:disabled) { border-color: var(--blocked); }
+  .answers a:hover { border-color: var(--amber); }
   .shells:hover, .forget:hover { color: var(--amber); }
 }
 
 @media (pointer: coarse) {
-  .controls button, .answers button, .inline-form button, .inline-form input, .filter, .shells, .forget,
+  .controls button, .answers :is(button, a), .inline-form button, .inline-form input, .filter, .shells, .forget,
   .sheet button[type="submit"], .terminal-compose > button, .terminal-compose input { min-height: 44px; }
   .answers button { align-items: center; }
   /* below 16px an iPad zooms into the field */
   .filter, .inline-form input, .sheet textarea, .sheet input, .terminal-compose input { font-size: 1rem; }
   .legend span:not(.build) { display: none; }
+}
+
+/* Two columns: down the left one, then down the right one. The question gets the
+   whole width of its column, and a long command a smaller box. */
+@media (min-width: 1200px) {
+  .app { max-width: 1680px; }
+  .board[data-columns] { --row: 34px; display: block; columns: 2; column-gap: 1px; column-rule: 1px solid #241d15; }
+  .board[data-columns] .row {
+    break-inside: avoid;
+    grid-template-columns: 26px minmax(0, 17rem) minmax(0, 1fr) 2.4rem 5.4rem;
+    border-bottom: 1px solid var(--seam);
+    background-image: linear-gradient(to bottom, transparent 16px, #00000059 17px, transparent 18px);
+  }
+  .board[data-columns] .row[data-status="blocked"] {
+    grid-template-columns: 26px minmax(0, 1fr) 2.4rem 5.4rem;
+    grid-template-areas: "pane name since status" "pane line line line" "pane answers answers answers";
+    background-image: none;
+  }
+  .board[data-columns] .face { width: 26px; height: 26px; font-size: 0.6875rem; }
+  .board[data-columns] .row[data-status="blocked"] > .face { margin-top: 4px; }
+  .board[data-columns] .row[data-status="blocked"] > :is(.cell-name, .cell-since, .cell-status) { margin-top: 0.25rem; }
+  /* the name, and beside it in small what tells it apart */
+  .board[data-columns] .cell-name { padding: 0.15rem 0; }
+  .board[data-columns] :is(.row-open, .cell-name small) { display: inline; }
+  .board[data-columns] .cell-name small { margin-left: 0.5rem; white-space: normal; }
+  .board[data-columns] .row[data-status="blocked"] .cell-line { padding: 0 0 0.25rem; }
+  .board[data-columns] .cell-about { max-height: 5.25em; margin-bottom: 0.1rem; }
+  .board[data-columns] .answers { padding: 0 0 0.45rem; }
+}
+
+@media (min-width: 1200px) and (pointer: fine) {
+  .board[data-columns] .answers :is(button, a) { min-height: 28px; padding-block: 0.2rem; }
 }
 
 @media (max-width: 860px) {
@@ -821,7 +894,7 @@ code {
     padding: 0.35rem 0.7rem;
     background-image: none;
   }
-  .pane-cell { display: none; }
+  .face { display: none; }
   .row[data-status="blocked"] .cell-line { padding: 0.2rem 0 0.35rem; }
   .row[data-status="blocked"] > :is(.cell-name, .cell-since, .cell-status) { margin-top: 0; }
   .answers { padding: 0.1rem 0 0.35rem; }

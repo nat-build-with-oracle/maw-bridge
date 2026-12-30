@@ -36,14 +36,15 @@ red outright.
 - Tabular numerals on all counts.
 
 ## The row
-44px, one line: miniature, name, what it does, since when, state. Whoever waits
+44px, one line: face, name, what it does, since when, state. Whoever waits
 gets the question in full and a second line with the answers. A long name breaks
-after a dash and never disappears. The folder leads; its own name, the team (when
-there is more than one) and the computer stand small below it.
+after a dash and never disappears. Its own name leads; the topic or number
+that tells it from a twin, the folder, the team (when there is more than one) and
+the computer stand small below it.
 
-The miniature is 36px. Inside, the pane's last 24 lines are laid out at true
-terminal metrics (80 columns, 9px) and scaled down with a bottom-left origin, so
-the newest line sits against the edge the way it does in a real terminal.
+The face is 32px, one dull colour and one or two letters for one name
+(`kit/people.ts`), so that nobody takes it for a state. Under a mouse it shows the
+last 24 lines of the real screen.
 
 ## Motion
 Two authored moments. A row whose place changes travels there in 420ms while the
@@ -56,11 +57,15 @@ its tone mark, lands whole after four steps. A settling drum picks up a leading-
 Nothing else animates except the connection lamp while connecting.
 
 ## Layout
-- Single column, max 1180px, 44px rows.
+- Under 1200px a single column, 44px rows. From 1200px on two columns, 34px rows,
+  28px buttons for a mouse; the question takes the width of its column.
+- Whoever waits or works has a block of its own above the others, so that nobody
+  of them lies below somebody who has finished. 23 of them fit on 1440x900.
 - Under 560px the row folds: name, time and state, then the line, then the
   answers one below the other.
 - Sort is waiting, working, done, idle; within each the newest change first,
-  then the name. Shells are folded into one line at the end.
+  then the name. Those who are free, and shells, are folded into one
+  line at the end.
 - With a finger (`pointer: coarse`) every target is at least 44px. Nothing needs
   a hover.
 - No news: the board turns grey and says since when.
