@@ -1,13 +1,15 @@
 import type { ReactNode } from "react";
 import { backendOrigin } from "../lib/api";
+import { L } from "../lib/words";
 
 /** Every way the line to the server can stand. */
 export type Link = "connecting" | "live" | "readonly" | "nokey" | "wrongkey" | "down" | "mixed" | "webkit" | "denied";
 
-export const LINK_WORDS: Record<Link, string> = {
-  live: "Operator", readonly: "Read only", connecting: "Connecting", nokey: "Needs the key",
-  wrongkey: "Wrong key", mixed: "Not reachable", webkit: "Not reachable", denied: "Not allowed", down: "No signal",
-};
+export const linkWords = (link: Link): string => ({
+  live: L("Operator", "ดูและพิมพ์ได้"), readonly: L("Read only", "ดูได้อย่างเดียว"), connecting: L("Connecting", "กำลังต่อ"),
+  nokey: L("Needs the key", "ต้องใส่กุญแจ"), wrongkey: L("Wrong key", "กุญแจไม่ถูก"), mixed: L("Not reachable", "ไปไม่ถึง"),
+  webkit: L("Not reachable", "ไปไม่ถึง"), denied: L("Not allowed", "ไม่ได้รับอนุญาต"), down: L("No signal", "ไม่มีสัญญาณ"),
+})[link];
 
 export function KeyForm({ onKey, again }: { onKey: (key: string) => void; again?: boolean }) {
   return (
@@ -18,8 +20,8 @@ export function KeyForm({ onKey, again }: { onKey: (key: string) => void; again?
       event.currentTarget.reset();
     }}>
       <input name="token" type="password" autoComplete="off" autoFocus={again}
-        placeholder="contents of ~/.maw-herdr-token" aria-label="Key" />
-      <button type="submit">Use this key</button>
+        placeholder={L("contents of ~/.maw-herdr-token", "ข้อความใน ~/.maw-herdr-token")} aria-label={L("Key", "กุญแจ")} />
+      <button type="submit">{L("Use this key", "ใช้กุญแจนี้")}</button>
     </form>
   );
 }
@@ -33,8 +35,8 @@ export function HostForm({ onHost, autoFocus }: { onHost: (host: string) => void
     }}>
       <input name="host" defaultValue={autoFocus ? backendOrigin() ?? "" : ""} autoFocus={autoFocus}
         placeholder="https://your-mac.your-tailnet.ts.net" spellCheck={false} autoComplete="off"
-        autoCapitalize="off" inputMode="url" aria-label="Address of the server" />
-      <button type="submit">Go there</button>
+        autoCapitalize="off" inputMode="url" aria-label={L("Address of the server", "ที่อยู่ของเซิร์ฟเวอร์")} />
+      <button type="submit">{L("Go there", "ไปที่นั่น")}</button>
     </form>
   );
 }
@@ -57,30 +59,30 @@ export function Trouble({ link, slow, asOf, onKey, onHost }: {
   );
   switch (link) {
     case "live": case "readonly": return null;
-    case "connecting": return say("ask", `Connecting to ${origin}`, slow
-      ? <p>Your browser may be asking whether this page may reach this computer. Look for its question at the top of the window and choose Allow.</p>
-      : <p>One moment.</p>);
-    case "denied": return say("bad", "Your browser does not let this page reach this computer",
-      <p>Open the site settings beside the address, allow access to the local network or to apps on this device, and load the page again.</p>);
-    case "nokey": return say("ask", "The server answers. It wants the key",
-      <><p>Your agents are there. The key is what stands in the token file of <code>maw herdr serve</code>. It stays in this browser and goes only to {origin}.</p>
+    case "connecting": return say("ask", L(`Connecting to ${origin}`, `กำลังต่อไปที่ ${origin}`), slow
+      ? <p>{L("Your browser may be asking whether this page may reach this computer. Look for its question at the top of the window and choose Allow.", "เบราว์เซอร์อาจกำลังถามว่าให้หน้านี้ต่อมาที่เครื่องนี้ได้ไหม มองหาคำถามที่ขอบบนของหน้าต่าง แล้วกดอนุญาต")}</p>
+      : <p>{L("One moment.", "รอสักครู่")}</p>);
+    case "denied": return say("bad", L("Your browser does not let this page reach this computer", "เบราว์เซอร์ไม่ให้หน้านี้ต่อมาที่เครื่องนี้"),
+      <p>{L("Open the site settings beside the address, allow access to the local network or to apps on this device, and load the page again.", "เปิดการตั้งค่าเว็บไซต์ข้างช่องที่อยู่ อนุญาตให้เข้าถึงเครือข่ายในบ้านหรือแอปในเครื่องนี้ แล้วโหลดหน้าใหม่")}</p>);
+    case "nokey": return say("ask", L("The server answers. It wants the key", "เซิร์ฟเวอร์ตอบแล้ว แต่ต้องใส่กุญแจ"),
+      <><p>{L("Your agents are there. The key is what stands in the token file of", "เอเจนต์อยู่ที่นั่นแล้ว กุญแจคือข้อความในไฟล์โทเคนของ")} <code>maw herdr serve</code>{L(". It stays in this browser and goes only to", " เก็บไว้ในเบราว์เซอร์นี้ และส่งไปที่เดียวคือ")} {origin}</p>
         <KeyForm onKey={onKey} /></>);
-    case "wrongkey": return say("bad", "The server does not know this key",
-      <><p>{origin} answers, but not to this key. Copy the whole line of the token file and try again.</p>
+    case "wrongkey": return say("bad", L("The server does not know this key", "เซิร์ฟเวอร์ไม่รู้จักกุญแจนี้"),
+      <><p>{L(`${origin} answers, but not to this key. Copy the whole line of the token file and try again.`, `${origin} ตอบ แต่ไม่รับกุญแจนี้ คัดลอกทั้งบรรทัดจากไฟล์โทเคนแล้วลองใหม่`)}</p>
         <KeyForm onKey={onKey} again /></>);
-    case "webkit": return say("bad", "Safari does not let this page call http://localhost",
-      <><p>That goes for every browser on an iPad or iPhone too, and there <code>localhost</code> would be the tablet itself. What works:</p>
+    case "webkit": return say("bad", L("Safari does not let this page call http://localhost", "Safari ไม่ให้หน้านี้เรียก http://localhost"),
+      <><p>{L("That goes for every browser on an iPad or iPhone too, and there localhost would be the tablet itself. What works:", "ทุกเบราว์เซอร์บน iPad และ iPhone ก็เหมือนกัน และที่นั่น localhost คือตัวแท็บเล็ตเอง ทางที่ใช้ได้:")}</p>
         <ul>
-          <li>On the Mac where the agents live: open this page in Chrome.</li>
-          <li>In Safari and on the iPad: the https address of that Mac on your tailnet. <code>tailscale serve</code> gives it one, and the server must let that name in.</li>
+          <li>{L("On the Mac where the agents live: open this page in Chrome.", "บน Mac ที่เอเจนต์อยู่: เปิดหน้านี้ใน Chrome")}</li>
+          <li>{L("In Safari and on the iPad: the https address of that Mac on your tailnet. tailscale serve gives it one, and the server must let that name in.", "ใน Safari และบน iPad: ใช้ที่อยู่ https ของ Mac เครื่องนั้นใน tailnet ซึ่ง tailscale serve สร้างให้ และเซิร์ฟเวอร์ต้องยอมรับชื่อนั้น")}</li>
         </ul>
         <HostForm onHost={onHost} /></>);
-    case "mixed": return say("bad", "The browser refuses this address",
-      <><p>This page is https and {origin} is plain http, so no request leaves the browser. Give the server an https address, for example with <code>tailscale serve</code>.</p>
+    case "mixed": return say("bad", L("The browser refuses this address", "เบราว์เซอร์ไม่ยอมไปที่อยู่นี้"),
+      <><p>{L(`This page is https and ${origin} is plain http, so no request leaves the browser. Give the server an https address, for example with tailscale serve.`, `หน้านี้เป็น https แต่ ${origin} เป็น http ธรรมดา เบราว์เซอร์จึงไม่ส่งอะไรออกไป ให้เซิร์ฟเวอร์มีที่อยู่ https เช่นด้วย tailscale serve`)}</p>
         <HostForm onHost={onHost} /></>);
-    case "down": return say("bad", asOf ? `No answer since ${asOf}. The board below is old` : `No answer from ${origin}`,
-      <p>Bridge keeps trying. If the server is not running, start it with{" "}
-        <code>maw herdr serve --token-file ~/.maw-herdr-token --listen 127.0.0.1:3456</code>.
-        If it runs, it may not know this page: it lets in what <code>--allow-origin</code> names.</p>);
+    case "down": return say("bad", asOf ? L(`No answer since ${asOf}. The board below is old`, `ไม่มีคำตอบตั้งแต่ ${asOf} กระดานข้างล่างเป็นของเก่า`) : L(`No answer from ${origin}`, `ไม่มีคำตอบจาก ${origin}`),
+      <p>{L("Bridge keeps trying. If the server is not running, start it with", "Bridge จะลองต่อไปเรื่อย ๆ ถ้าเซิร์ฟเวอร์ยังไม่ได้เปิด เปิดด้วย")}{" "}
+        <code>maw herdr serve --token-file ~/.maw-herdr-token --listen 127.0.0.1:3456</code>{" "}
+        {L("If it runs, it may not know this page: it lets in what --allow-origin names.", "ถ้าเปิดอยู่ มันอาจยังไม่รู้จักหน้านี้ เพราะรับเฉพาะหน้าที่บอกไว้ใน --allow-origin")}</p>);
   }
 }

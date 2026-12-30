@@ -31,18 +31,26 @@ function words(drums: string[]): { at: number; drums: string[] }[] {
   return out;
 }
 
-export function FlapText({ value, className }: { value: string; className?: string }) {
+export function FlapText({ value, className, turn = 0 }: {
+  value: string; className?: string;
+  /** Another number, and all drums start from the blank although the word stays. */
+  turn?: number;
+}) {
   const target = value.toUpperCase();
   const [shown, setShown] = useState(target);
   const current = useRef(target);
+  const turned = useRef(turn);
 
   useEffect(() => {
-    if (current.current === target) return;
+    const again = turned.current !== turn;
+    turned.current = turn;
+    if (current.current === target && !again) return;
     const show = (text: string) => { current.current = text; setShown(text); };
     // Respect the operator's setting: a board that flickers is worse than one
     // that simply updates.
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { show(target); return; }
 
+    if (again) show(glyphs(target).map(drum => (/^[-_./ ]$/.test(drum) ? drum : " ")).join(""));
     const from = glyphs(current.current), to = glyphs(target);
     const drums = Array.from({ length: Math.max(from.length, to.length) }, (_, i) => from[i] ?? " ");
     const remaining = drums.map((drum, i) => stepsBetween(drum, to[i] ?? " "));
@@ -56,7 +64,7 @@ export function FlapText({ value, className }: { value: string; className?: stri
       else { clearInterval(timer); show(target); }
     }, STEP_MS);
     return () => clearInterval(timer);
-  }, [target]);
+  }, [target, turn]);
 
   const groups = useMemo(() => words(glyphs(shown)), [shown]);
   return (

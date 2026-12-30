@@ -86,6 +86,14 @@ words and other engines are shown, but answered in their own window.
 The cursor belongs to an agent, not to a row. It stays with that agent when the
 order changes, and a message goes to whom its sheet was opened for.
 
+## Across the room
+
+<kbd>f</kbd> fills the screen with those who wait or work, as large as fits, and
+keeps it awake. When somebody begins to wait, the row travels up and glows, and
+its letters turn. With the sound on a few soft flaps fall; it is off until you
+want it, and after a reload the browser lets it sound only once you have pressed
+something.
+
 ## Streaming
 
 One WebSocket. Rows in sight, and whoever changed and was not looked at yet, get
@@ -105,6 +113,8 @@ so. Ten seconds after the page is hidden it closes the socket and only asks ever
 | <kbd>⏎</kbd> | Open the full terminal |
 | <kbd>s</kbd> | Write to it; <kbd>⌘⏎</kbd> sends |
 | <kbd>w</kbd> | Wake it |
+| <kbd>f</kbd> | Full screen, for a screen across the room |
+| <kbd>m</kbd> <kbd>l</kbd> | Sound when somebody begins to wait; Thai or English |
 | <kbd>h</kbd> <kbd>t</kbd> | Server, key |
 | <kbd>?</kbd> | Key map |
 

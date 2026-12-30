@@ -848,21 +848,21 @@ code {
 
 /* Two columns: down the left one, then down the right one. The question gets the
    whole width of its column, and a long command a smaller box. */
-@media (min-width: 1200px) {
+@media (min-width: 1100px) {
   .app { max-width: 1680px; }
-  .board[data-columns] { --row: 34px; display: block; columns: 2; column-gap: 1px; column-rule: 1px solid #241d15; }
+  .board[data-columns] { --row: 2.125rem; display: block; columns: 2; column-gap: 1px; column-rule: 1px solid #241d15; }
   .board[data-columns] .row {
     break-inside: avoid;
-    grid-template-columns: 26px minmax(0, 17rem) minmax(0, 1fr) 2.4rem 5.4rem;
+    grid-template-columns: 1.625rem minmax(0, 17rem) minmax(8rem, 1fr) 2.4rem 5.4rem;
     border-bottom: 1px solid var(--seam);
-    background-image: linear-gradient(to bottom, transparent 16px, #00000059 17px, transparent 18px);
+    background-image: linear-gradient(to bottom, transparent 1rem, #00000059 calc(1rem + 1px), transparent calc(1rem + 2px));
   }
   .board[data-columns] .row[data-status="blocked"] {
-    grid-template-columns: 26px minmax(0, 1fr) 2.4rem 5.4rem;
+    grid-template-columns: 1.625rem minmax(0, 1fr) 2.4rem 5.4rem;
     grid-template-areas: "pane name since status" "pane line line line" "pane answers answers answers";
     background-image: none;
   }
-  .board[data-columns] .face { width: 26px; height: 26px; font-size: 0.6875rem; }
+  .board[data-columns] .face { width: 1.625rem; height: 1.625rem; font-size: 0.6875rem; }
   .board[data-columns] .row[data-status="blocked"] > .face { margin-top: 4px; }
   .board[data-columns] .row[data-status="blocked"] > :is(.cell-name, .cell-since, .cell-status) { margin-top: 0.25rem; }
   /* the name, and beside it in small what tells it apart */
@@ -874,9 +874,28 @@ code {
   .board[data-columns] .answers { padding: 0 0 0.45rem; }
 }
 
-@media (min-width: 1200px) and (pointer: fine) {
-  .board[data-columns] .answers :is(button, a) { min-height: 28px; padding-block: 0.2rem; }
+@media (min-width: 1100px) and (pointer: fine) {
+  .board[data-columns] .answers :is(button, a) { min-height: 1.75rem; padding-block: 0.2rem; }
 }
+
+/* Thai letters stand close together, also on a board. */
+:lang(th) :is(.cell-status, .tally dt, .link-state, .link-stream) { font-family: "Archivo Variable", system-ui, sans-serif; letter-spacing: 0; }
+
+/* ── For a screen across the room ───────────────────────────────────── */
+
+[data-stage] .app { max-width: none; padding: 0.8rem 1.2rem 0; }
+[data-stage] :is(.controls, .folded, .legend, .link-host, .link-stream) { display: none; }
+[data-stage] .board[data-columns] .row:not([data-status="blocked"]) { grid-template-columns: 1.625rem minmax(0, 1.2fr) minmax(0, 1fr) 2.4rem 5.4rem; }
+[data-stage] .answers kbd { font-size: 0.6875rem; }
+[data-stage] .masthead { margin-bottom: 0.7rem; }
+[data-stage] .tally dd { font-size: 2.25rem; }
+[data-stage] .tally dt { font-size: 0.75rem; }
+.stage-close { display: grid; place-items: center; width: 44px; height: 44px; background: none; border: 0; color: var(--ink-faint); cursor: pointer; }
+
+/* Somebody has begun to wait: the row glows for as long as it takes to look up. */
+.row[data-arrived] { animation: arrive 1.4s ease-in-out 4; }
+@keyframes arrive { 50% { background-color: #5a2a12; } }
+@media (prefers-reduced-motion: reduce) { .row[data-arrived] { animation: none; background-color: #3d1f10; } }
 
 @media (max-width: 860px) {
   .app { padding: 0.9rem 1rem 2.5rem; }
@@ -887,7 +906,8 @@ code {
   .app { padding-inline: 0.75rem; }
   .tally { gap: 1rem; }
   .controls .filter { flex-basis: 100%; }
-  .controls button { flex: 1; justify-content: center; padding-inline: 0.4rem; }
+  .controls .stage-open { display: none; }
+  .controls button { flex: 1 1 28%; justify-content: center; padding-inline: 0.4rem; }
   .row {
     grid-template-columns: minmax(0, 1fr) 2.4rem 5.4rem;
     grid-template-areas: "name since status" "line line line" "answers answers answers";

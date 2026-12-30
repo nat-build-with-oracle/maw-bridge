@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { deskLink } from "../../kit/people.ts";
 import { Answers, DeskButton } from "./Answers";
 import { IconBolt, IconClose } from "./icons";
+import { STATES } from "../../kit/states.ts";
 import type { Agent } from "../lib/api";
+import { L, lang } from "../lib/words";
 import type { Ask } from "../../kit/screen.ts";
 
 /**
@@ -45,7 +47,7 @@ export function Terminal({ agent, content, ask, read, busy, hasKey, onClose, onS
 
   return (
     <div className="terminal-scrim" onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-      <section className="terminal" role="dialog" aria-modal="true" aria-label={`Terminal of ${agent.title}`}>
+      <section className="terminal" role="dialog" aria-modal="true" aria-label={L(`Terminal of ${agent.title}`, `เทอร์มินัลของ ${agent.title}`)}>
         <header className="terminal-head">
           <span className="terminal-title">{agent.title}</span>
           <span className="terminal-meta terminal-path">
@@ -53,9 +55,9 @@ export function Terminal({ agent, content, ask, read, busy, hasKey, onClose, onS
           </span>
           <span className="terminal-status" data-status={agent.status}>
             <i className="lamp" aria-hidden="true" />
-            {waits ? "waits" : agent.status}
+            {agent.agent ? STATES[agent.status].tag[lang()] : "shell"}
           </span>
-          <button type="button" className="terminal-close" onClick={onClose} aria-label="Close terminal">
+          <button type="button" className="terminal-close" onClick={onClose} aria-label={L("Close terminal", "ปิดเทอร์มินัล")}>
             <IconClose />
           </button>
         </header>
@@ -70,16 +72,16 @@ export function Terminal({ agent, content, ask, read, busy, hasKey, onClose, onS
           }}
         >
           {agent.readOnly
-            ? `${agent.title} lives on ${agent.host ?? "another computer"}. This page can show it, not read it.${agent.topic ? `\n\n${agent.topic}` : ""}`
-            : content ?? "waiting for output…"}
+            ? `${L(`${agent.title} lives on ${agent.host ?? "another computer"}. This page can show it, not read it.`, `${agent.title} อยู่ที่ ${agent.host ?? "เครื่องอื่น"} หน้านี้แสดงได้ แต่อ่านหน้าจอไม่ได้`)}${agent.topic ? `\n\n${agent.topic}` : ""}`
+            : content ?? L("waiting for output…", "รอหน้าจอ…")}
         </pre>
 
         {agent.readOnly ? desk && (
           <div className="terminal-compose"><span className="answers"><DeskButton link={desk} agent={agent} /></span></div>
         ) : !hasKey ? (
           <div className="terminal-compose">
-            <p>You can look. To type, this page needs the key.</p>
-            <button type="button" onClick={onKey}>Enter the key</button>
+            <p>{L("You can look. To type, this page needs the key.", "ดูได้ แต่ถ้าจะพิมพ์ต้องใส่กุญแจ")}</p>
+            <button type="button" onClick={onKey}>{L("Enter the key", "ใส่กุญแจ")}</button>
           </div>
         ) : waits ? (
           <div className="terminal-compose">
@@ -103,13 +105,13 @@ export function Terminal({ agent, content, ask, read, busy, hasKey, onClose, onS
             <input
               ref={input}
               name="text"
-              placeholder={`Type to ${agent.title}`}
+              placeholder={L(`Type to ${agent.title}`, `พิมพ์ถึง ${agent.title}`)}
               autoComplete="off"
               spellCheck={false}
-              aria-label={`Message to ${agent.title}`}
+              aria-label={L(`Message to ${agent.title}`, `ข้อความถึง ${agent.title}`)}
             />
-            <button type="submit" disabled={sending}>{sending ? "Sending" : "Send"}</button>
-            <button type="button" className="quiet" onClick={onWake}><IconBolt /> Wake</button>
+            <button type="submit" disabled={sending}>{sending ? L("Sending", "กำลังส่ง") : L("Send", "ส่ง")}</button>
+            <button type="button" className="quiet" onClick={onWake}><IconBolt /> {L("Wake", "ปลุก")}</button>
           </form>
         )}
       </section>
