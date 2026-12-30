@@ -7,6 +7,9 @@
 // Everything below talks to `maw herdr serve`: /api/sessions, /api/agents,
 // /api/capture, /api/send, /api/wake, and the /ws socket.
 
+import { codeOf, says } from "../../kit/answer.ts";
+import { toPeople, type Person, type RawSession } from "../../kit/people.ts";
+
 const STORAGE_KEY = "maw-host";
 const TOKEN_KEY = "maw-token";
 /** the server the key was typed for */
@@ -14,31 +17,7 @@ const TOKEN_HOST_KEY = "maw-token-host";
 /** where "maw herdr serve" stands on one's own computer */
 const HOME = "http://localhost:3456";
 
-export type PaneStatus = "working" | "idle" | "blocked" | "done" | "unknown";
-
-export interface Agent {
-  target: string;
-  session: string;
-  window: number;
-  name: string;
-  agent: string | null;
-  folder: string | null;
-  cwd: string | null;
-  status: PaneStatus;
-  active: boolean;
-  /** What a person calls it: the folder, else its name. */
-  title: string;
-  /** What a newer server knows besides; an older one leaves these out. */
-  label: string | null;
-  team: string | null;
-  /** The computer it lives on, when that is not the one the server runs on. */
-  host: string | null;
-  topic: string | null;
-  /** When its state last changed, in seconds. */
-  since: number | null;
-  /** It may be looked at, but not typed to. */
-  readOnly: boolean;
-}
+export type Agent = Person;
 
 export interface Fleet {
   agents: Agent[];
@@ -183,22 +162,7 @@ export class ApiError extends Error {
 }
 
 /** A refusal in words the person can act on. */
-export function refusal(error: unknown, who: string): string {
-  const code = error instanceof ApiError ? error.code : error instanceof Error ? error.message : "";
-  if (error instanceof ApiError && error.status === 401) return "This needs the key.";
-  switch (code) {
-    case "operator_token_required_for_writes": return "This needs the key.";
-    case "target_blocked": return `${who} waits for an answer to its question. Answer that first.`;
-    case "composer_not_empty": return `Somebody has begun to type to ${who}. Nothing was sent.`;
-    case "target_changed":
-    case "target_not_found": return `${who} is no longer there. Nothing was sent.`;
-    case "target_not_agent": return `${who} is a shell, not an agent. Nothing was sent.`;
-    case "question_changed": return `${who} no longer asks that. Nothing was sent.`;
-    case "line_closed": return "The line to the server is not open. Nothing was sent.";
-    case "no_reply": return `The server did not say whether it reached ${who}. Look before you press again.`;
-    default: return `The server did not take it for ${who}.`;
-  }
-}
+export const refusal = (error: unknown, who: string): string => says(codeOf(error), who);
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
@@ -219,76 +183,8 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export interface RawWindow {
-  index: number; name: string; active: boolean;
-  cwd?: string; status?: string; agent?: string;
-  topic?: string; since?: number; readOnly?: boolean;
-}
-export interface RawSession {
-  name: string; windows: RawWindow[]; source?: string;
-  label?: string; host?: string; readOnly?: boolean;
-}
-
-const words = (value: unknown): string | null =>
-  typeof value === "string" && value.trim() ? value.trim() : null;
-
-/** "http://mba" and "mba" are the computer mba; "local" is the server's own. */
-function hostOf(session: RawSession): string | null {
-  const name = words(session.host) ?? words(session.source);
-  return !name || name === "local" ? null : name.replace(/^https?:\/\//, "");
-}
-
-function paneStatus(value: string | undefined): PaneStatus {
-  return value === "working" || value === "idle" || value === "blocked" || value === "done"
-    ? value : "unknown";
-}
-
-/**
- * The folder is what an operator actually recognises. Session names arrive
- * base64url-encoded from herdr, so the checkout path is the only human-readable
- * identity available; a worktree keeps its slug, which is the useful half.
- */
-function folderOf(cwd: string | undefined): string | null {
-  if (!cwd) return null;
-  const base = cwd.replace(/\/+$/, "").split("/").pop() ?? "";
-  return base || null;
-}
-
 /** Shared by the HTTP fetch and the socket, so both produce identical agents. */
-export function toFleet(sessions: RawSession[]): Fleet {
-  const agents: Agent[] = [];
-  for (const session of sessions) {
-    // the server writes "team/space"; the space is nearly always the folder again
-    const label = words(session.label);
-    const slash = label?.indexOf("/") ?? -1;
-    const host = hostOf(session);
-    for (const window of session.windows ?? []) {
-      const folder = folderOf(window.cwd);
-      const engine = words(window.agent);
-      const name = words(window.name) ?? "";
-      const bare = !name || name === engine || /^\w+:p\w+$/.test(name);
-      agents.push({
-        target: `${session.name}:${window.index}`,
-        session: session.name,
-        window: window.index,
-        name: bare ? "" : name,
-        agent: engine,
-        folder,
-        cwd: window.cwd ?? null,
-        status: paneStatus(window.status),
-        active: !!window.active,
-        title: folder ?? (bare ? label?.slice(slash + 1) || engine || "shell" : name),
-        label: label && slash >= 0 ? label.slice(slash + 1) : label,
-        team: label && slash > 0 ? label.slice(0, slash) : null,
-        host,
-        topic: words(window.topic),
-        since: typeof window.since === "number" ? window.since : null,
-        readOnly: !!(window.readOnly ?? session.readOnly),
-      });
-    }
-  }
-  return { agents, sessions: sessions.length };
-}
+export const toFleet = (sessions: RawSession[]): Fleet => ({ agents: toPeople(sessions), sessions: sessions.length });
 
 export async function fetchFleet(signal?: AbortSignal): Promise<Fleet> {
   return toFleet(await call<RawSession[]>("/api/sessions", { signal }));

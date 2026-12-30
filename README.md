@@ -57,7 +57,7 @@ never arrived at all.
 ## The line
 
 What an agent does, and since when, is read out of the 15 terminal lines the
-server streams anyway (`src/lib/gist.ts`). A question is recognised on the
+server streams anyway (`kit/screen.ts`). A question is recognised on the
 screen too, because herdr calls some of them "done".
 
 The small square on the left is the real terminal, scaled down. The words are

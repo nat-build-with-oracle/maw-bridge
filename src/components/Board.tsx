@@ -2,12 +2,10 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { Answers } from "./Answers";
 import { FlapText } from "./FlapText";
 import { PaneCell } from "./PaneCell";
-import type { Gist } from "../lib/gist";
-import type { Agent, PaneStatus } from "../lib/api";
+import type { Gist } from "../../kit/screen.ts";
+import { STATES } from "../../kit/states.ts";
+import type { Agent } from "../lib/api";
 
-const STATUS_LABEL: Record<PaneStatus, string> = {
-  working: "WORKING", blocked: "WAITS", idle: "IDLE", done: "DONE", unknown: "SHELL",
-};
 
 export interface Row { agent: Agent; gist: Gist; since: string; also: string }
 
@@ -96,7 +94,7 @@ export function Board({ rows, previews, read, at, busy, onSelect, onOpen, onAnsw
             <span className="cell-since">{since}</span>
             <span className="cell-status">
               <i className="lamp" aria-hidden="true" />
-              <FlapText value={STATUS_LABEL[agent.status]} />
+              <FlapText value={agent.agent ? STATES[agent.status].tag.en.toUpperCase() : "SHELL"} />
             </span>
             {agent.status === "blocked" && (
               <Answers agent={agent} ask={gist.ask} read={read(agent.target)} busy={busy[agent.target]} onAnswer={digit => onAnswer(agent, digit)} />

@@ -21,11 +21,14 @@
   --ink-soft: #b3a48c;
   --ink-faint: #8e8270;
 
-  --working: #ffb224;
-  --blocked: #ff6a3d;
-  --idle: #8a9a8f;
-  --done: #7fb069;
-  --unknown: #6f6557;
+  /* the colours of the states come from kit/states.ts, set in main.tsx */
+  --working: var(--state-working);
+  --blocked: var(--state-blocked);
+  --idle: var(--state-idle);
+  --done: var(--state-done);
+  --unknown: var(--state-unknown);
+  /* the line to the server is no agent, so it has a colour of its own */
+  --line-open: #7fb069;
 
   --row: 44px;
 
@@ -154,10 +157,10 @@ code {
   flex: none;
 }
 
-.link[data-link="live"] .lamp { background: var(--done); box-shadow: 0 0 0 3px #7fb06926; }
+.link[data-link="live"] .lamp { background: var(--line-open); box-shadow: 0 0 0 3px #7fb06926; }
 .link:is([data-link="readonly"], [data-link="nokey"]) .lamp { background: var(--amber); box-shadow: 0 0 0 3px #ffb22426; }
-.link[data-link="connecting"] .lamp { background: var(--idle); animation: pulse 1.4s ease-in-out infinite; }
-.link:is([data-link="down"], [data-link="mixed"], [data-link="webkit"], [data-link="denied"], [data-link="wrongkey"]) .lamp { background: var(--blocked); box-shadow: 0 0 0 3px #ff6a3d26; }
+.link[data-link="connecting"] .lamp { background: var(--ink-soft); animation: pulse 1.4s ease-in-out infinite; }
+.link:is([data-link="down"], [data-link="mixed"], [data-link="webkit"], [data-link="denied"], [data-link="wrongkey"]) .lamp { background: var(--blocked); box-shadow: 0 0 0 3px #ff7a2f26; }
 
 @keyframes pulse { 50% { opacity: 0.35; } }
 
@@ -351,7 +354,7 @@ code {
   color: var(--ink-faint);
 }
 
-.link-stream[data-stream="open"] { color: var(--done); border-color: #2f4a27; }
+.link-stream[data-stream="open"] { color: var(--line-open); border-color: #2f4a27; }
 .link-stream[data-stream="closed"] { color: var(--blocked); border-color: #4a2418; }
 
 
@@ -518,7 +521,7 @@ code {
   .terminal-path { visibility: hidden; }
 }
 
-.build { margin-left: auto; color: var(--unknown); font-family: "JetBrains Mono Variable", ui-monospace, monospace; }
+.build { margin-left: auto; color: var(--ink-faint); font-family: "JetBrains Mono Variable", ui-monospace, monospace; }
 
 /* ── The board: one line for each agent ─────────────────────────────── */
 
@@ -658,6 +661,8 @@ code {
 .row[data-status="idle"] { --state: var(--idle); }
 .row[data-status="done"] { --state: var(--done); }
 .cell-status { color: var(--state); }
+/* a mark may be this dark, a word may not */
+.row[data-status="idle"] .cell-status { color: var(--ink-faint); }
 .cell-status .lamp { background: var(--state); }
 
 .answers {

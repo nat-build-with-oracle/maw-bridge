@@ -1,5 +1,6 @@
 import type { Agent } from "../lib/api";
-import { pressable, type Ask } from "../lib/gist";
+import { canPress } from "../../kit/people.ts";
+import { pressable, type Ask } from "../../kit/screen.ts";
 
 /** A question's answers as buttons, or the reason why one press cannot answer it. */
 export function Answers({ agent, ask, read, busy, onAnswer }: {
@@ -35,6 +36,3 @@ export function Answers({ agent, ask, read, busy, onAnswer }: {
     </span>
   );
 }
-
-/** Digits were tried with Claude Code only, so only Claude gets them. */
-export const canPress = (agent: Agent) => !agent.readOnly && /claude/i.test(agent.agent ?? "");
