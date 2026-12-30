@@ -30,7 +30,8 @@ export function Answers({ agent, ask, read, busy, onAnswer }: {
         : !read ? "Reading its question…"
           : ask?.boxes ? "Several answers to tick. Answer it in its own window."
             : !canPress(agent) ? `Answer it in its own window: digits were only tried with Claude Code, not with ${agent.agent}.`
-              : "Answer it in its own window."}
+              : ask && !ask.whole ? "Its question is longer than its screen. Answer it in its own window."
+                : "Answer it in its own window."}
     </span>
   );
 }

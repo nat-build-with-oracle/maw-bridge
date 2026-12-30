@@ -14,6 +14,8 @@ export interface Row { agent: Agent; gist: Gist; since: string; also: string }
 interface BoardProps {
   rows: Row[];
   previews: Record<string, string>;
+  /** Whether somebody's question has been read to its beginning. */
+  read: (target: string) => boolean;
   /** The target the cursor is on: a person, not a row number. */
   at: string | null;
   busy: Record<string, string>;
@@ -23,7 +25,7 @@ interface BoardProps {
   onVisible: (targets: string[]) => void;
 }
 
-export function Board({ rows, previews, at, busy, onSelect, onOpen, onAnswer, onVisible }: BoardProps) {
+export function Board({ rows, previews, read, at, busy, onSelect, onOpen, onAnswer, onVisible }: BoardProps) {
   const board = useRef<HTMLUListElement>(null);
   const tops = useRef(new Map<string, number>());
   const order = rows.map(row => row.agent.target).join("\0");
@@ -81,14 +83,23 @@ export function Board({ rows, previews, at, busy, onSelect, onOpen, onAnswer, on
               </button>
               {also && <small>{also}</small>}
             </span>
-            <span className="cell-line" title={gist.line || undefined}>{gist.line || agent.topic}</span>
+            {agent.status === "blocked" && gist.about ? (
+              <span className="cell-line">
+                {/* A long command scrolls in its box; nothing of it is cut away. */}
+                <span className="cell-about" tabIndex={0} role="group" aria-label={`What ${agent.title} asks about`}
+                  onClick={() => { onSelect(agent.target); onOpen(agent); }}>{gist.about}</span>
+                <span>{gist.ask?.question}</span>
+              </span>
+            ) : (
+              <span className="cell-line" title={gist.line || undefined}>{gist.line || agent.topic}</span>
+            )}
             <span className="cell-since">{since}</span>
             <span className="cell-status">
               <i className="lamp" aria-hidden="true" />
               <FlapText value={STATUS_LABEL[agent.status]} />
             </span>
             {agent.status === "blocked" && (
-              <Answers agent={agent} ask={gist.ask} read={previews[agent.target] !== undefined} busy={busy[agent.target]} onAnswer={digit => onAnswer(agent, digit)} />
+              <Answers agent={agent} ask={gist.ask} read={read(agent.target)} busy={busy[agent.target]} onAnswer={digit => onAnswer(agent, digit)} />
             )}
           </li>
         );

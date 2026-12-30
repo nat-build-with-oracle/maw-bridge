@@ -21,11 +21,19 @@ export interface Ask {
   options: Option[];
   /** Boxes to tick: a digit only ticks one, so it cannot be answered with one press. */
   boxes: boolean;
-  /** False when the first answers lie above the lines we were given. */
+  /**
+   * False when its beginning lies above the lines we were given: the first
+   * answers, or the command that "Do you want to proceed?" is about. The rule
+   * that Claude Code draws over every question is the proof that nothing is missing.
+   */
   whole: boolean;
 }
 
-export interface Gist { line: string; time?: string; ask?: Ask }
+export interface Gist {
+  line: string; time?: string; ask?: Ask;
+  /** The command, when the question says nothing without it; it stands in the line too. */
+  about?: string;
+}
 
 const RULE = /^\s*─{8,}/;
 const DASHES = /^\s*╌{8,}/;
@@ -35,8 +43,15 @@ const HINT = /\besc to (cancel|exit|go back)\b|\benter to (select|confirm)\b|\bt
 const SPINNER = /^\s*[✻✽✶✳✢·*●⏺]\s+(.+?)…\s*\(((?:\d+[dhms]\s*)+)/;
 const ENDED = /^\s*[✻✽✶✳✢·*●⏺]\s+\S+ for .*?\bdone (\d{1,2}):(\d{2})\s*([AP]M)?/i;
 const SAID = /^\s*[⏺●•]\s+(\S.*?)\s*$/;
+/** Claude Code draws a bar before each line that it quotes. */
+const BAR = /^\s*│ ?/;
+/** The clock of a question that ends by itself: "… block this request in 1:59, to …". */
+const CLOCK = /(automatically\s+block\s+this\s+request)\s+in\s+[\d:]+[hms]?/g;
 /** An answer that opens a text field: the digit alone does not answer. */
 const OWN_WORDS = /^type something\b/i;
+
+/** The same screen a second later is the same screen: a running clock is no news. */
+export const still = (text: string) => text.replace(CLOCK, "$1 soon");
 
 const indent = (line: string) => line.length - line.trimStart().length;
 
@@ -62,18 +77,21 @@ export function readAsk(text: string): Ask | undefined {
       if (want === 0) break;
     } else if (lines[i].trim() && !RULE.test(lines[i]) && indent(lines[i]) < 4) break;
   }
-  const whole = options[0].n === "1";
+  const numbered = options[0].n === "1";
 
   let end = first - 1;
-  while (whole && end >= 0 && !lines[end].trim()) end--;
+  while (numbered && end >= 0 && !lines[end].trim()) end--;
   let start = end;
-  while (whole && start > 0 && lines[start - 1].trim() && !RULE.test(lines[start - 1]) && !DASHES.test(lines[start - 1])) start--;
+  while (numbered && start > 0 && lines[start - 1].trim() && !RULE.test(lines[start - 1]) && !DASHES.test(lines[start - 1])) start--;
   // paragraphs stay apart: "Bash command · Make a folder · mkdir made-up-folder"
-  const plain = (part: string[]) => part.map(line => (DASHES.test(line) ? "" : line.trim())).join("\n")
+  const plain = (part: string[]) => part.map(line => (DASHES.test(line) ? "" : line.replace(BAR, "").trim())).join("\n")
     .split(/\n{2,}/).map(words => words.replace(/\n/g, " ").trim()).filter(Boolean).join(" · ");
-  const question = whole && end >= 0 && !RULE.test(lines[end]) ? plain(lines.slice(start, end + 1)) : "";
+  const question = numbered && end >= 0 && !RULE.test(lines[end]) ? plain(lines.slice(start, end + 1)) : "";
   const top = lines.slice(0, Math.max(start, 0)).findLastIndex(line => RULE.test(line));
-  return { question, about: top >= 0 ? plain(lines.slice(top + 1, start)) : "", options, boxes, whole };
+  return {
+    question: still(question), about: top >= 0 ? still(plain(lines.slice(top + 1, start))) : "",
+    options, boxes, whole: numbered && top >= 0,
+  };
 }
 
 /** The answers one press can give. */
@@ -91,7 +109,7 @@ export function gist(text: string | undefined, now = new Date()): Gist {
   if (ask) {
     // "Do you want to proceed?" says nothing without the command it is about.
     const bare = !ask.question || /^do you want to (proceed|make this edit|continue)/i.test(ask.question);
-    return { line: bare && ask.about ? `${ask.about} · ${ask.question}` : ask.question, ask };
+    return bare && ask.about ? { line: `${ask.about} · ${ask.question}`, about: ask.about, ask } : { line: ask.question, ask };
   }
   const lines = text.replace(/\s+$/, "").split("\n");
   const said = lines.findLastIndex(line => SAID.test(line) && !SPINNER.test(line) && !ENDED.test(line));

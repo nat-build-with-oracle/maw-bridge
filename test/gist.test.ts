@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { gist, pressable, readAsk, sameAsk } from "../src/lib/gist";
+import { readFileSync } from "node:fs";
+import { gist, pressable, readAsk, sameAsk, still } from "../src/lib/gist";
 
 const rule = "─".repeat(100), dashes = "╌".repeat(100);
 const box = [rule, "❯ ", rule, "  ⏸ manual mode on · ? for shortcuts"].join("\n");
@@ -50,6 +51,43 @@ describe("a question", () => {
   });
   test("is not a numbered list that somebody wrote", () => {
     expect(readAsk(`⏺ Three ways, esc to cancel:\n  1. Walk\n  2. Swim\n\n${box}`)).toBeUndefined();
+  });
+});
+
+// Real screens of Claude Code 2.1.358. The server streams the last 15 lines, a newer one 30.
+const recorded = (name: string) => readFileSync(new URL(`../kit/screens/${name}.txt`, import.meta.url), "utf8").trimEnd();
+const last = (text: string, n: number) => text.split("\n").slice(-n).join("\n");
+
+describe("a permission question", () => {
+  for (const [name, command, answers] of [
+    ["permission", "cat > list.txt <<'EOF' 1. one 2. two EOF", 4],
+    ["countdown", "F=$(echo counted); for f in", 2],
+    ["countdown-narrow", "F=$(echo counted); for f in", 2],
+  ] as const) {
+    for (const lines of [15, 30]) {
+      test(`${name}, from ${lines} lines: the command is shown and a digit is taken`, () => {
+        const screen = recorded(name), preview = last(screen, lines);
+        // What Bridge shows: the preview when nothing is missing, else the whole screen.
+        const shown = gist(readAsk(preview)!.whole ? preview : screen);
+        expect(shown.line).toContain(command);
+        expect(shown.line).toEndWith("Do you want to proceed?");
+        expect(shown.about).toContain(command);
+        expect(pressable(shown.ask!)).toHaveLength(answers);
+        // The second look, a moment later: a running clock has moved on.
+        expect(sameAsk(shown.ask, readAsk(screen.replace("1:59", "1:07")))).toBe(true);
+        expect(sameAsk(shown.ask, readAsk(screen.replaceAll(name === "permission" ? "two" : "counted", "other")))).toBe(false);
+      });
+    }
+    test(`${name}: without its command it offers no button`, () => {
+      const ask = readAsk(last(recorded(name), 9))!;
+      expect(ask.whole).toBe(false);
+      expect(pressable(ask)).toEqual([]);
+    });
+  }
+  test("only the clock is no news", () => {
+    const lines = last(recorded("countdown-narrow"), 15);
+    expect(still(lines.replace("1:59", "0:07"))).toBe(still(lines));
+    expect(still("echo 1:59")).toBe("echo 1:59");
   });
 });
 
