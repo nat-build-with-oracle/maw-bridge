@@ -614,6 +614,27 @@ code {
   overflow-wrap: anywhere;
 }
 
+.row[data-status="blocked"] { align-items: start; }
+.row[data-status="blocked"] > :is(.pane-cell, .cell-name, .cell-since, .cell-status) { margin-top: 0.55rem; }
+.row[data-status="blocked"] > .pane-cell { margin-top: 4px; }
+
+/* Stands above the row's button, so that it can be scrolled. Half a line more
+   than eight: one sees that it goes on. */
+.cell-about {
+  position: relative;
+  z-index: 1;
+  display: block;
+  max-height: 12.75em;
+  margin-bottom: 0.3rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  color: var(--ink-soft);
+  font-weight: 500;
+  cursor: pointer;
+}
+.cell-about:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
 .cell-since {
   grid-area: since;
   justify-self: end;
@@ -797,6 +818,7 @@ code {
   }
   .pane-cell { display: none; }
   .row[data-status="blocked"] .cell-line { padding: 0.2rem 0 0.35rem; }
+  .row[data-status="blocked"] > :is(.cell-name, .cell-since, .cell-status) { margin-top: 0; }
   .answers { padding: 0.1rem 0 0.35rem; }
   .row .answers button { flex: 1 1 auto; }
 }

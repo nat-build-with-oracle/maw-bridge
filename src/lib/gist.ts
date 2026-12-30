@@ -29,7 +29,11 @@ export interface Ask {
   whole: boolean;
 }
 
-export interface Gist { line: string; time?: string; ask?: Ask }
+export interface Gist {
+  line: string; time?: string; ask?: Ask;
+  /** The command, when the question says nothing without it; it stands in the line too. */
+  about?: string;
+}
 
 const RULE = /^\s*─{8,}/;
 const DASHES = /^\s*╌{8,}/;
@@ -105,7 +109,7 @@ export function gist(text: string | undefined, now = new Date()): Gist {
   if (ask) {
     // "Do you want to proceed?" says nothing without the command it is about.
     const bare = !ask.question || /^do you want to (proceed|make this edit|continue)/i.test(ask.question);
-    return { line: bare && ask.about ? `${ask.about} · ${ask.question}` : ask.question, ask };
+    return bare && ask.about ? { line: `${ask.about} · ${ask.question}`, about: ask.about, ask } : { line: ask.question, ask };
   }
   const lines = text.replace(/\s+$/, "").split("\n");
   const said = lines.findLastIndex(line => SAID.test(line) && !SPINNER.test(line) && !ENDED.test(line));

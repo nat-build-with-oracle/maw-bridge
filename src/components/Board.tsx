@@ -83,7 +83,16 @@ export function Board({ rows, previews, read, at, busy, onSelect, onOpen, onAnsw
               </button>
               {also && <small>{also}</small>}
             </span>
-            <span className="cell-line" title={gist.line || undefined}>{gist.line || agent.topic}</span>
+            {agent.status === "blocked" && gist.about ? (
+              <span className="cell-line">
+                {/* A long command scrolls in its box; nothing of it is cut away. */}
+                <span className="cell-about" tabIndex={0} role="group" aria-label={`What ${agent.title} asks about`}
+                  onClick={() => { onSelect(agent.target); onOpen(agent); }}>{gist.about}</span>
+                <span>{gist.ask?.question}</span>
+              </span>
+            ) : (
+              <span className="cell-line" title={gist.line || undefined}>{gist.line || agent.topic}</span>
+            )}
             <span className="cell-since">{since}</span>
             <span className="cell-status">
               <i className="lamp" aria-hidden="true" />

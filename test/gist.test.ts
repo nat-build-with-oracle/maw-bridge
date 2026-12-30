@@ -71,6 +71,7 @@ describe("a permission question", () => {
         const shown = gist(readAsk(preview)!.whole ? preview : screen);
         expect(shown.line).toContain(command);
         expect(shown.line).toEndWith("Do you want to proceed?");
+        expect(shown.about).toContain(command);
         expect(pressable(shown.ask!)).toHaveLength(answers);
         // The second look, a moment later: a running clock has moved on.
         expect(sameAsk(shown.ask, readAsk(screen.replace("1:59", "1:07")))).toBe(true);
