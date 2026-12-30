@@ -39,6 +39,7 @@ export default function App() {
   const [query, setQuery] = useState("");
   const [at, setAt] = useState<string | null>(null);
   const [shells, setShells] = useState(false);
+  const [free, setFree] = useState(false);
   const [panel, setPanel] = useState<Panel>("none");
   const [writeTo, setWriteTo] = useState<Agent | null>(null);
   const [writing, setWriting] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
@@ -184,7 +185,7 @@ export default function App() {
     const since = (agent: Agent) => agent.since ?? changed.current.get(agent.target)?.when;
     const of = new Map(people.map(person => [person.agent.target, person]));
     const shown = people.map(person => person.agent)
-      .filter(agent => (agent.agent || shells || query.trim()) && matches(agent, query));
+      .filter(agent => (query.trim() || agent.target === at || (agent.agent ? free || agent.status !== "idle" : shells)) && matches(agent, query));
     const side = (agent: Agent) => [agent.twin, agent.folder !== agent.title && agent.folder,
       teams > 1 && agent.team, agent.host !== agent.team && agent.host].filter(Boolean).join(" · ");
     return inOrder(shown, since).map(agent => {
@@ -195,7 +196,7 @@ export default function App() {
         also: side(agent),
       };
     });
-  }, [people, fleet.agents, query, shells]);
+  }, [people, fleet.agents, query, shells, free, at]);
 
   const cursor = rows.findIndex(row => row.agent.target === at);
   const selected = cursor >= 0 ? rows[cursor].agent : undefined;
@@ -206,6 +207,7 @@ export default function App() {
       agents: agents.length, shells: people.length - agents.length,
       waiting: agents.filter(agent => agent.status === "blocked").length,
       working: agents.filter(agent => agent.status === "working").length,
+      free: agents.filter(agent => agent.status === "idle").length,
     };
   }, [people]);
 
@@ -445,16 +447,25 @@ export default function App() {
           <Board rows={rows} previews={previews} read={read} at={at} busy={busy} onSelect={setAt} onOpen={openAgent}
             onAnswer={(agent, digit) => void answer(agent, digit)} onVisible={setVisible} />
         )}
-        {rows.length === 0 && ready && (
+        {rows.length === 0 && ready && (query.trim() || !fleet.agents.length) && (
           <p className="empty">
             {query.trim() ? `Nobody matches “${query.trim()}”.`
               : "The server answers, and it has no agents right now."}
           </p>
         )}
-        {counts.shells > 0 && !query.trim() && (
-          <button type="button" className="shells" aria-expanded={shells} onClick={() => setShells(!shells)}>
-            {shells ? "Hide" : "Show"} {counts.shells} {counts.shells === 1 ? "shell" : "shells"}
-          </button>
+        {!query.trim() && counts.free + counts.shells > 0 && (
+          <div className="folded">
+            {counts.free > 0 && (
+              <button type="button" className="shells" aria-expanded={free} onClick={() => setFree(!free)}>
+                {free ? `Hide the ${counts.free} free` : `${counts.free} free`}
+              </button>
+            )}
+            {counts.shells > 0 && (
+              <button type="button" className="shells" aria-expanded={shells} onClick={() => setShells(!shells)}>
+                {shells ? "Hide" : "Show"} {counts.shells} {counts.shells === 1 ? "shell" : "shells"}
+              </button>
+            )}
+          </div>
         )}
 
         <footer className="legend">

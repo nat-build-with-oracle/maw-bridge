@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Answers } from "./Answers";
+import { deskLink } from "../../kit/people.ts";
+import { Answers, DeskButton } from "./Answers";
 import { IconBolt, IconClose } from "./icons";
 import type { Agent } from "../lib/api";
 import type { Ask } from "../../kit/screen.ts";
@@ -29,6 +30,7 @@ export function Terminal({ agent, content, ask, read, busy, hasKey, onClose, onS
   const input = useRef<HTMLInputElement>(null);
   const [sending, setSending] = useState(false);
   const waits = agent.status === "blocked";
+  const desk = deskLink(agent);
 
   // On a tablet the keyboard would come up and cover the words.
   useEffect(() => {
@@ -72,7 +74,9 @@ export function Terminal({ agent, content, ask, read, busy, hasKey, onClose, onS
             : content ?? "waiting for output…"}
         </pre>
 
-        {agent.readOnly ? null : !hasKey ? (
+        {agent.readOnly ? desk && (
+          <div className="terminal-compose"><span className="answers"><DeskButton link={desk} agent={agent} /></span></div>
+        ) : !hasKey ? (
           <div className="terminal-compose">
             <p>You can look. To type, this page needs the key.</p>
             <button type="button" onClick={onKey}>Enter the key</button>

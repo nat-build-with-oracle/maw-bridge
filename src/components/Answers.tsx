@@ -1,5 +1,5 @@
 import type { Agent } from "../lib/api";
-import { canPress } from "../../kit/people.ts";
+import { canPress, deskLink } from "../../kit/people.ts";
 import { pressable, type Ask } from "../../kit/screen.ts";
 
 /** A question's answers as buttons, or the reason why one press cannot answer it. */
@@ -25,6 +25,8 @@ export function Answers({ agent, ask, read, busy, onAnswer }: {
       </span>
     );
   }
+  const desk = agent.readOnly ? deskLink(agent) : null;
+  if (desk) return <span className="answers"><DeskButton link={desk} agent={agent} /></span>;
   return (
     <span className="answers answers-none">
       {agent.readOnly ? `Answer it on ${agent.host ?? "its own computer"}.`
@@ -35,4 +37,9 @@ export function Answers({ agent, ask, read, busy, onAnswer }: {
                 : "Answer it in its own window."}
     </span>
   );
+}
+
+/** Oracle Desk knows all computers: it brings that very chat to the front. */
+export function DeskButton({ link, agent }: { link: string; agent: Agent }) {
+  return <a className="desk" href={link} aria-label={`Open ${agent.title} in Oracle Desk`}>Open in Oracle Desk</a>;
 }
