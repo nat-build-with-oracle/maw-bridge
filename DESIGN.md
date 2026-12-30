@@ -54,6 +54,9 @@ less distance to cover. A glyph that is on no drum, such as a Thai letter with
 its tone mark, lands whole after four steps. A settling drum picks up a leading-edge highlight.
 `prefers-reduced-motion` sets the value directly with no travel.
 
+And the arrival: whoever begins to wait travels up in 900ms, the name turns from
+blank, and the row glows four times. With reduced motion it is only lighter.
+
 Nothing else animates except the connection lamp while connecting.
 
 ## Layout

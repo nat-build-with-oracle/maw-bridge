@@ -8,6 +8,7 @@
 // /api/capture, /api/send, /api/wake, and the /ws socket.
 
 import { codeOf, says } from "../../kit/answer.ts";
+import { lang } from "./words";
 import { toPeople, type Person, type RawSession } from "../../kit/people.ts";
 
 const STORAGE_KEY = "maw-host";
@@ -162,7 +163,7 @@ export class ApiError extends Error {
 }
 
 /** A refusal in words the person can act on. */
-export const refusal = (error: unknown, who: string): string => says(codeOf(error), who);
+export const refusal = (error: unknown, who: string): string => says(codeOf(error), who, lang());
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
