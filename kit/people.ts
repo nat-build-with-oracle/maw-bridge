@@ -29,8 +29,10 @@ export interface Person {
   /** From the server's `status` and nothing else. */
   status: State;
   active: boolean;
-  /** What a person calls it: the folder, else its name. */
+  /** What a person calls it: its own name, else the space of the label, else the folder. */
   title: string;
+  /** Tells those with the same title apart: its topic, else a number. Null when the title is enough. */
+  twin: string | null;
   label: string | null;
   team: string | null;
   /** The computer it lives on, when that is not the one the server runs on. */
@@ -60,17 +62,18 @@ function hostOf(session: RawSession): string | null {
 const folderOf = (cwd: string | null): string | null => cwd?.replace(/\/+$/, "").split("/").pop() || null;
 
 export function toPeople(sessions: RawSession[]): Person[] {
-  return sessions.flatMap(session => {
+  return tellApart(sessions.flatMap(session => {
     // the server writes "team/space"; the space is nearly always the folder again
     const label = words(session.label), slash = label?.indexOf("/") ?? -1;
     return (session.windows ?? []).map((window): Person => {
       const cwd = words(window.cwd), folder = folderOf(cwd), engine = words(window.agent), name = words(window.name) ?? "";
-      const bare = !name || name === engine || /^\w+:p\w+$/.test(name);
+      // the engine or the code of the pane is no name
+      const bare = !name || name === engine || /^\w+:p\w+$/.test(name), space = label?.slice(slash + 1).trim();
       return {
         target: `${session.name}:${window.index}`, session: session.name, window: window.index,
         name: bare ? "" : name, agent: engine, folder, cwd,
         status: stateOf(window.status), active: !!window.active,
-        title: folder ?? (bare ? label?.slice(slash + 1) || engine || "shell" : name),
+        title: (bare ? "" : name) || space || folder || engine || "shell", twin: null,
         label: label && slash >= 0 ? label.slice(slash + 1) : label,
         team: label && slash > 0 ? label.slice(0, slash) : null,
         host: hostOf(session), topic: words(window.topic),
@@ -78,7 +81,27 @@ export function toPeople(sessions: RawSession[]): Person[] {
         id: words(window.id), readOnly: !!(window.readOnly ?? session.readOnly),
       };
     });
-  });
+  }));
+}
+
+/** Of several with one title each gets its topic, when no other has the same; else the second is "2". */
+function tellApart(people: Person[]): Person[] {
+  const same = new Map<string, Person[]>();
+  // a shell beside its agent is no twin of it
+  for (const person of people) {
+    const key = `${person.agent ? "agent" : "shell"} ${person.title}`;
+    same.set(key, [...same.get(key) ?? [], person]);
+  }
+  for (const twins of same.values()) {
+    if (twins.length < 2) continue;
+    // by address, so that a number does not wander when the server lists them in another order
+    twins.sort((a, b) => a.session.localeCompare(b.session) || a.window - b.window);
+    twins.forEach((person, i) => {
+      const own = person.topic && !twins.some(other => other !== person && other.topic === person.topic);
+      person.twin = own ? person.topic : i ? String(i + 1) : null;
+    });
+  }
+  return people;
 }
 
 /** A shell has nobody in it. */
@@ -88,9 +111,12 @@ export const isShell = (person: Pick<Person, "agent">): boolean => !person.agent
 export const canPress = (person: Pick<Person, "agent" | "readOnly">): boolean =>
   !person.readOnly && /claude/i.test(person.agent ?? "");
 
-/** Opens that very chat in Oracle Desk, or Oracle One. Null when the server gave no conversation. */
+/**
+ * Opens that very chat in Oracle Desk, or Oracle One; both know a conversation as
+ * "s:" and its id. Null when the server gave no conversation.
+ */
 export const deskLink = (person: Pick<Person, "id">, app: "oracle-desk" | "oracle-one" = "oracle-desk"): string | null =>
-  person.id && /^[\w-]{1,128}$/.test(person.id) ? `${app}://chat/${person.id}` : null;
+  person.id && /^[\w-]{1,128}$/.test(person.id) ? `${app}://chat/${encodeURIComponent(`s:${person.id}`)}` : null;
 
 export interface Face { letters: string; colour: string }
 

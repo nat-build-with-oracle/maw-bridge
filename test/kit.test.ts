@@ -99,8 +99,27 @@ const make = (n: number, status: string, more: object = {}): Person =>
 describe("people", () => {
   test("a shell is told apart, a link opens the conversation and nothing else", () => {
     expect([isShell(make(1, "idle")), isShell(make(1, "idle", { agent: "" }))]).toEqual([false, true]);
-    expect(deskLink(make(1, "idle", { id: "0f-made-up" }))).toBe("oracle-desk://chat/0f-made-up");
+    expect(deskLink(make(1, "idle", { id: "0f-made-up" }))).toBe("oracle-desk://chat/s%3A0f-made-up");
     for (const id of [undefined, "a/../b", "x?from=y", "a b"]) expect(deskLink(make(1, "idle", { id }))).toBeNull();
+  });
+  test("are called by their own name, then the space, then the folder", () => {
+    const title = (label: string | undefined, window: object) =>
+      toPeople([{ name: "s", label, windows: [{ index: 1, name: "", agent: "claude", cwd: "/work/shared-folder", ...window }] }])[0].title;
+    expect(title("studio/harbor", { name: "แม่บ้าน" })).toBe("แม่บ้าน");
+    for (const name of ["claude", "w1:p5", ""]) expect(title("studio/harbor", { name })).toBe("harbor");
+    expect(title("harbor", {})).toBe("harbor");
+    expect(title("studio/", {})).toBe("shared-folder");
+    expect([title(undefined, {}), title(undefined, { cwd: "" }), title(undefined, { cwd: "", agent: "" })]).toEqual(["shared-folder", "claude", "shell"]);
+  });
+  test("with one title are told apart by topic, else by a number that does not wander", () => {
+    const window = (index: number, topic?: string) => ({ index, name: "claude", agent: "claude", topic });
+    const twins = (windows: ReturnType<typeof window>[]) => toPeople([{ name: "s", label: "studio/harbor", windows }])
+      .sort((a, b) => a.window - b.window).map(person => person.twin);
+    expect(twins([window(1)])).toEqual([null]);
+    expect(twins([window(10), window(2), window(1)])).toEqual([null, "2", "3"]);
+    expect(twins([window(1, "the cover"), window(2, "the map"), window(3)])).toEqual(["the cover", "the map", "3"]);
+    expect(twins([window(1, "the map"), window(2, "the map")])).toEqual([null, "2"]);
+    expect(twins([{ ...window(1), agent: "" }, window(2)])).toEqual([null, null]);
   });
   test("a face is the same everywhere, and white letters read on it", () => {
     expect(face({ title: "harbor-oracle" })).toEqual(face({ title: "Harbor" }));
