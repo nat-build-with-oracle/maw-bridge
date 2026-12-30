@@ -185,17 +185,14 @@ export default function App() {
     const of = new Map(people.map(person => [person.agent.target, person]));
     const shown = people.map(person => person.agent)
       .filter(agent => (agent.agent || shells || query.trim()) && matches(agent, query));
-    const side = (agent: Agent) => [agent.name !== agent.title && agent.name,
+    const side = (agent: Agent) => [agent.twin, agent.folder !== agent.title && agent.folder,
       teams > 1 && agent.team, agent.host !== agent.team && agent.host].filter(Boolean).join(" · ");
-    const twins = new Map<string, number>();
-    for (const agent of shown) { const k = agent.title + side(agent); twins.set(k, (twins.get(k) ?? 0) + 1); }
     return inOrder(shown, since).map(agent => {
-      const words = of.get(agent.target)!.gist, known = since(agent), also = side(agent);
+      const words = of.get(agent.target)!.gist, known = since(agent);
       return {
         agent, gist: words,
         since: words.time ?? (known ? short(Date.now() / 1000 - known) : ""),
-        // two that read the same are told apart by their pane
-        also: twins.get(agent.title + also)! > 1 ? [also, `pane ${agent.window}`].filter(Boolean).join(" · ") : also,
+        also: side(agent),
       };
     });
   }, [people, fleet.agents, query, shells]);
